@@ -85,7 +85,7 @@ export interface ElectronAPI {
   getDeviceName: () => Promise<string>;
   openFiles: () => Promise<string[]>;
   openFolder: () => Promise<string[]>;
-  pickFolder: () => Promise<string>;
+  pickFolder: (defaultPath?: string) => Promise<string>;
   convert: (jobId: string, options: ConvertOptionsLegacy) => Promise<ConvertResult>;
   onConvertProgress: (cb: (jobId: string, percent: number) => void) => () => void;
   showItem: (filePath: string) => Promise<void>;
@@ -137,7 +137,7 @@ contextBridge.exposeInMainWorld("electronAPI", {
   getDeviceName: () => ipcRenderer.invoke("device:getName"),
   openFiles: () => ipcRenderer.invoke("dialog:openFiles"),
   openFolder: () => ipcRenderer.invoke("dialog:openFolder"),
-  pickFolder: () => ipcRenderer.invoke("dialog:pickFolder"),
+  pickFolder: (defaultPath?: string) => ipcRenderer.invoke("dialog:pickFolder", defaultPath),
 
   convert: (jobId: string, options: ConvertOptionsLegacy) =>
     ipcRenderer.invoke("convert:run", jobId, options),

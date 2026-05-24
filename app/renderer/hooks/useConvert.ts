@@ -229,7 +229,7 @@ export function useConvert() {
         const outDir = outputOverride
           ? outputOverride
           : settings.outputDir
-            ? `${stripTrailingPathSeparators(settings.outputDir)}/${batchDir}`
+            ? stripTrailingPathSeparators(settings.outputDir)
             : `${contentDir}/${batchDir}`;
         const outputPath = `${outDir}/${outputBase}_reel.mp4`;
 

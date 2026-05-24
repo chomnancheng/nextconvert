@@ -173,14 +173,14 @@ export default function SettingsPanel({
   // ── IPC helpers ────────────────────────────────────────────────────────
 
   const handleBrowseMusicFolder = async () => {
-    const dir = await window.electronAPI.pickFolder();
+    const dir = await window.electronAPI.pickFolder(music.folderPath || undefined);
     if (!dir) return;
     const result = await window.electronAPI.scanMusicFolder(dir);
     onMusic({ folderPath: dir, files: result.files, fileCount: result.count });
   };
 
   const handleBrowseVideoBgFolder = async () => {
-    const dir = await window.electronAPI.pickFolder();
+    const dir = await window.electronAPI.pickFolder(videoBg.folderPath || undefined);
     if (!dir) return;
     const result = await window.electronAPI.scanVideoBgFolder(dir);
     const videoBgResult = result as typeof result & { folderPath?: string; totalFiles?: number };
@@ -193,7 +193,7 @@ export default function SettingsPanel({
   };
 
   const handleBrowseOutputDir = async () => {
-    const dir = await window.electronAPI.pickFolder();
+    const dir = await window.electronAPI.pickFolder(settings.outputDir || undefined);
     if (dir) onOutputDir(dir);
   };
 
@@ -348,8 +348,8 @@ export default function SettingsPanel({
             </div>
             <p className="text-[11px] text-muted-foreground">
               Videos saved to <span className="font-mono">
-                {settings.outputDir || "<input folder>"}
-              </span>/converted/
+                {settings.outputDir || "<input folder>/converted"}
+              </span>/
             </p>
           </Field>
 

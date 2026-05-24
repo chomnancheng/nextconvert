@@ -583,9 +583,10 @@ app.whenReady().then(async () => {
     return collectImages(filePaths[0]);
   });
 
-  ipcMain.handle("dialog:pickFolder", async () => {
+  ipcMain.handle("dialog:pickFolder", async (_event, defaultPath?: string) => {
     const { canceled, filePaths } = await dialog.showOpenDialog({
       properties: ["openDirectory", "createDirectory"],
+      ...(defaultPath ? { defaultPath } : {}),
     });
     return canceled || filePaths.length === 0 ? "" : filePaths[0];
   });

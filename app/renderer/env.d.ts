@@ -137,7 +137,7 @@ interface Window {
     getDeviceName: () => Promise<string>;
     openFiles: () => Promise<string[]>;
     openFolder: () => Promise<string[]>;
-    pickFolder: () => Promise<string>;
+    pickFolder: (defaultPath?: string) => Promise<string>;
     convert: (jobId: string, options: ConvertOptions) => Promise<ConvertResult>;
     onConvertProgress: (cb: (jobId: string, percent: number) => void) => () => void;
     showItem: (filePath: string) => Promise<void>;

@@ -23,6 +23,7 @@ interface TemplateFormModalProps {
   onSave: (data: Omit<Template, "id" | "createdAt" | "postDate">) => void;
   onDelete?: () => void;
   onClose: () => void;
+  hideImageFields?: boolean;
 }
 
 export default function TemplateFormModal({
@@ -31,6 +32,7 @@ export default function TemplateFormModal({
   onSave,
   onDelete,
   onClose,
+  hideImageFields = false,
 }: TemplateFormModalProps) {
   const [form, setForm] = useState<FormData>(EMPTY);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -59,7 +61,7 @@ export default function TemplateFormModal({
   };
 
   const handlePickOutputFolder = async () => {
-    const dir = await window.electronAPI.pickFolder();
+    const dir = await window.electronAPI.pickFolder(form.outputDir || undefined);
     if (dir) setForm((f) => ({ ...f, outputDir: dir }));
   };
 
@@ -112,35 +114,39 @@ export default function TemplateFormModal({
             />
           </Field>
 
-          <Field label="Profile image">
-            <div className="flex gap-1.5">
-              <input
-                value={form.profileImage}
-                readOnly
-                placeholder="No image selected"
-                className={cn(inputCls, "flex-1 font-mono text-[11px]")}
-              />
-              <button
-                type="button"
-                onClick={handlePickImage}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background hover:bg-muted transition-colors"
-                aria-label="Pick profile image"
-              >
-                <FolderOpen className="h-3.5 w-3.5" />
-              </button>
-            </div>
-            <p className="text-[10px] text-muted-foreground">Date is always set to today automatically.</p>
-          </Field>
+          {!hideImageFields && (
+            <>
+              <Field label="Profile image">
+                <div className="flex gap-1.5">
+                  <input
+                    value={form.profileImage}
+                    readOnly
+                    placeholder="No image selected"
+                    className={cn(inputCls, "flex-1 font-mono text-[11px]")}
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePickImage}
+                    className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md border border-border bg-background hover:bg-muted transition-colors"
+                    aria-label="Pick profile image"
+                  >
+                    <FolderOpen className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+                <p className="text-[10px] text-muted-foreground">Date is always set to today automatically.</p>
+              </Field>
 
-          <Field label="Call to action" htmlFor="tf-readmore">
-            <input
-              id="tf-readmore"
-              value={form.readMoreText}
-              onChange={(e) => setForm((f) => ({ ...f, readMoreText: e.target.value }))}
-              placeholder="e.g. Link read more at comment"
-              className={inputCls}
-            />
-          </Field>
+              <Field label="Call to action" htmlFor="tf-readmore">
+                <input
+                  id="tf-readmore"
+                  value={form.readMoreText}
+                  onChange={(e) => setForm((f) => ({ ...f, readMoreText: e.target.value }))}
+                  placeholder="e.g. Link read more at comment"
+                  className={inputCls}
+                />
+              </Field>
+            </>
+          )}
 
           <Field label="Output folder (optional)" htmlFor="tf-outdir">
             <div className="flex gap-1.5">

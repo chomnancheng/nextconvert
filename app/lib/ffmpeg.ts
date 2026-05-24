@@ -239,10 +239,19 @@ function resolveOutputPath(
   outputNameBase?: string,
 ): string {
   if (outputPath) {
-    fs.mkdirSync(path.dirname(outputPath), { recursive: true });
+    const dir = path.dirname(outputPath);
+    try {
+      fs.mkdirSync(dir, { recursive: true });
+    } catch (e) {
+      const msg = (e as NodeJS.ErrnoException).message ?? String(e);
+      throw new Error(
+        `Output folder "${dir}" is not accessible — check the profile setting or reconnect the drive. (${msg})`,
+        { cause: e },
+      );
+    }
     return outputPath;
   }
-  // baseDir is the directory of the input file
+  // Default: next to the input file
   const dir = path.join(path.dirname(inputPath), batchDir);
   fs.mkdirSync(dir, { recursive: true });
   const base = outputNameBase ?? path.basename(inputPath, path.extname(inputPath));
@@ -285,13 +294,44 @@ function runFfmpeg(
   });
 }
 
-function resolveVideoEncoder(mode: EncoderMode): string {
-  if (mode === "cpu") return "libx264";
-  if (mode === "nvidia") return "h264_nvenc";
-  if (mode === "intel") return "h264_qsv";
-  if (mode === "amd") return process.platform === "win32" ? "h264_amf" : "h264_videotoolbox";
-  if (mode === "apple") return "h264_videotoolbox";
-  return "libx264";
+/**
+ * Returns the codec + quality/preset args for the chosen encoder.
+ * Each hardware encoder has its own quality param; -crf and -preset fast
+ * are libx264-only and will cause h264_videotoolbox / h264_nvenc / etc. to fail.
+ */
+function videoEncoderArgs(mode: EncoderMode, crf: number): string[] {
+  if (mode === "nvidia") {
+    // NVENC: -cq is the CRF equivalent (0–51); p4 = medium-fast preset
+    return ["-c:v", "h264_nvenc", "-cq", String(crf), "-preset", "p4"];
+  }
+  if (mode === "intel") {
+    // QSV: supports x264-style presets and -global_quality
+    return ["-c:v", "h264_qsv", "-global_quality", String(crf), "-preset", "fast"];
+  }
+  if (mode === "amd") {
+    if (process.platform !== "win32") {
+      // Non-Windows AMD falls back to VideoToolbox (same as apple)
+      return videotoolboxArgs(crf);
+    }
+    // AMF: -qp is the quality param; -quality controls speed/quality trade-off
+    return ["-c:v", "h264_amf", "-qp", String(crf), "-quality", "speed"];
+  }
+  if (mode === "apple") {
+    return videotoolboxArgs(crf);
+  }
+  // "auto": prefer GPU encoder for the platform
+  if (process.platform === "darwin") {
+    return videotoolboxArgs(crf);
+  }
+  // CPU / "auto" on non-macOS
+  return ["-c:v", "libx264", "-crf", String(crf), "-preset", "fast"];
+}
+
+/** VideoToolbox (macOS) encoder args — no -crf, no -preset. */
+function videotoolboxArgs(crf: number): string[] {
+  // -q:v maps CRF (18–35) → quality (82–65), clamped 30–100
+  const qv = Math.round(100 - (crf / 51) * 50);
+  return ["-c:v", "h264_videotoolbox", "-q:v", String(Math.max(30, Math.min(100, qv)))];
 }
 
 // ---------------------------------------------------------------------------
@@ -358,7 +398,7 @@ export async function convertOne(
   const stemSource = slugHint || stemFromReelBasename(path.basename(tentative));
   const outputPath = allocateUniqueReelPath(outDir, stemSource);
   const vol = Math.max(0, Math.min(100, audioVolume)) / 100;
-  const videoEncoder = resolveVideoEncoder(encoder);
+  const encArgs = videoEncoderArgs(encoder, crf);
 
   /** PNG is scaled relative to frame (50–100%). At 100% + cover fit, photo fills the slot. */
   const overlayMaxFrac =
@@ -422,12 +462,7 @@ export async function convertOne(
 
     args.push("-filter_complex", fc, "-map", "[v]");
 
-    args.push(
-      "-c:v", videoEncoder,
-      "-crf", String(crf),
-      "-preset", "fast",
-      "-pix_fmt", "yuv420p",
-    );
+    args.push(...encArgs, "-pix_fmt", "yuv420p");
 
     // Audio: map only the music input — never input 0 (B-roll stays muted).
     if (hasMusic) {
@@ -452,13 +487,7 @@ export async function convertOne(
       args.push("-stream_loop", "-1", "-i", audioPath!);
     }
 
-    args.push(
-      "-vf", stillImageVF(w, h, photoFit),
-      "-c:v", videoEncoder,
-      "-crf", String(crf),
-      "-preset", "fast",
-      "-pix_fmt", "yuv420p",
-    );
+    args.push("-vf", stillImageVF(w, h, photoFit), ...encArgs, "-pix_fmt", "yuv420p");
 
     if (hasAudio) {
       // Explicit stream maps so FFmpeg never silently drops the audio track

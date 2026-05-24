@@ -51,6 +51,16 @@ export default defineConfig(({ command, mode }: ConfigEnv) => {
     build: {
       outDir: path.resolve(__dirname, "dist/renderer"),
       emptyOutDir: true,
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            if (!id.includes("node_modules")) return;
+            if (id.includes("@clerk")) return "vendor-clerk";
+            if (id.includes("@radix-ui") || id.includes("lucide-react")) return "vendor-ui";
+            return "vendor";
+          },
+        },
+      },
     },
     server: {
       port: 5173,
