@@ -244,9 +244,9 @@ function resolveOutputPath(
       fs.mkdirSync(dir, { recursive: true });
     } catch (e) {
       const msg = (e as NodeJS.ErrnoException).message ?? String(e);
+      // eslint-disable-next-line preserve-caught-error -- ErrorOptions.cause not in electron tsconfig lib
       throw new Error(
         `Output folder "${dir}" is not accessible — check the profile setting or reconnect the drive. (${msg})`,
-        { cause: e },
       );
     }
     return outputPath;
