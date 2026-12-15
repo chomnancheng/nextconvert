@@ -58,13 +58,13 @@ export default function MediaTable({
 }: MediaTableProps) {
   if (items.length === 0) return null;
 
-  const showInFinder = (p: string) => window.electronAPI.showItem(p);
+  const showInFinder = (p: string) => window.nativeAPI.showItem(p);
 
   return (
     <div className="flex flex-col gap-3">
       {/* Toolbar */}
       <div className="flex items-center justify-between">
-        <p className="text-sm font-medium text-foreground">
+        <p className="text-[13px] font-medium text-foreground">
           {items.length} {items.length === 1 ? label.replace(/s$/, "") : label} selected
         </p>
         {onClear && (
@@ -86,10 +86,10 @@ export default function MediaTable({
       </div>
 
       {/* Table */}
-      <div className="overflow-hidden rounded-lg border border-border">
-        <table className="w-full text-sm">
+      <div className="overflow-hidden rounded-lg border border-border bg-card shadow-xs">
+        <table className="w-full text-[13px]">
           <thead>
-            <tr className="border-b border-border bg-muted/50">
+            <tr className="border-b border-border bg-muted/60">
               <th className="w-8 px-3 py-2 text-left text-xs font-medium text-muted-foreground">#</th>
               <th className="w-12 px-2 py-2 text-left text-xs font-medium text-muted-foreground">
                 Preview

@@ -26,13 +26,13 @@ alwaysApply: false
 **Conversion (`hooks/useConvert.ts`):**
 
 - Parallel jobs: **`settings.concurrentJobs`** (1–8, default **4**), **not** a hard-coded pool size.
-- Passes **`photoFit`** and video-bg overlays to IPC. **Clear all** on the table triggers **`clearFiles()` + `reset()`** so “Done — N videos” state clears.
+- Passes **`photoFit`** and video-bg overlays to the `convert_run` command. **Clear all** on the table triggers **`clearFiles()` + `reset()`** so “Done — N videos” state clears.
 
-**FFmpeg (`app/lib/ffmpeg.ts`):**
+**FFmpeg (`src-tauri/src/ffmpeg.rs`, Tauri sidecar):**
 
 - **Quality → CRF** uses a **social-sized range (~18–35)** at UI 100–0; extremes are **not** CRF 0/51 anymore (avoid 100 MB+ for short reels).
 - **AAC:** **128k** background music bitrate.
 - **Photo layout:** **`PhotoFitMode`** `'cover' | 'contain' | 'stretch'` for still reels and PNG-on-B-roll; default cover.
-- **`file:getSizes`:** main IPC; renderer uses it for MediaTable source/output sizes.
+- **`file_get_sizes`** (`nativeAPI.getFileSizes`): Tauri command; renderer uses it for MediaTable source/output sizes.
 
 **When stuck:** Prefer **`AGENTS.md`** (“Reel Stories & conversion pipeline”) as the authoritative technical summary alongside this rule.

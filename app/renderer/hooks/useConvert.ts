@@ -112,7 +112,7 @@ export function useConvert() {
   const activeJobIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    const unsub = window.electronAPI.onConvertProgress(() => {});
+    const unsub = window.nativeAPI.onConvertProgress(() => {});
     return unsub;
   }, []);
 
@@ -264,7 +264,7 @@ export function useConvert() {
         };
 
         // Subscribe to this job's progress events
-        const progressUnsub = window.electronAPI.onConvertProgress((id, pct) => {
+        const progressUnsub = window.nativeAPI.onConvertProgress((id, pct) => {
           if (id !== jobId) return;
           setState((s) => ({
             ...s,
@@ -277,7 +277,7 @@ export function useConvert() {
 
         let result: ConvertResult;
         try {
-          result = await window.electronAPI.convert(jobId, options);
+          result = await window.nativeAPI.convert(jobId, options);
         } catch (err) {
           result = {
             ok: false,
@@ -373,7 +373,7 @@ export function useConvert() {
   const stop = useCallback(async () => {
     stopRequestedRef.current = true;
     for (const jobId of activeJobIdsRef.current) {
-      await window.electronAPI.cancelConvert(jobId);
+      await window.nativeAPI.cancelConvert(jobId);
     }
   }, []);
 

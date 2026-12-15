@@ -41,8 +41,8 @@ export function useDeviceCheck() {
         if (!token) { if (!cancelled) setStatus("error"); return; }
 
         const [deviceId, deviceName] = await Promise.all([
-          window.electronAPI.getDeviceId(),
-          window.electronAPI.getDeviceName(),
+          window.nativeAPI.getDeviceId(),
+          window.nativeAPI.getDeviceName(),
         ]);
 
         const res = await fetch(`${supabaseUrl}/functions/v1/check-device`, {

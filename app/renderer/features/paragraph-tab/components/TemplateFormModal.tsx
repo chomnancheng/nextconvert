@@ -56,12 +56,12 @@ export default function TemplateFormModal({
   if (!open) return null;
 
   const handlePickImage = async () => {
-    const paths = await window.electronAPI.openFiles();
+    const paths = await window.nativeAPI.openFiles();
     if (paths.length > 0) setForm((f) => ({ ...f, profileImage: paths[0] }));
   };
 
   const handlePickOutputFolder = async () => {
-    const dir = await window.electronAPI.pickFolder(form.outputDir || undefined);
+    const dir = await window.nativeAPI.pickFolder(form.outputDir || undefined);
     if (dir) setForm((f) => ({ ...f, outputDir: dir }));
   };
 

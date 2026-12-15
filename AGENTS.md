@@ -7,39 +7,48 @@
 ## Key commands
 
 ```bash
-bun run dev          # Vite renderer (port 5173) + Electron main, concurrently
-bun run build        # Production build: Vite renderer → dist/renderer, tsc → dist/electron
-bun run typecheck    # tsc --noEmit on both renderer (tsconfig.json) and electron (tsconfig.electron.json)
-bun run lint         # ESLint (flat config: eslint.config.mjs)
+bun run dev            # prepare ffmpeg sidecar + `tauri dev` (starts Vite on 127.0.0.1:5173 itself)
+bun run build          # prepare ffmpeg sidecar + `tauri build` → src-tauri/target/release/bundle/{macos,dmg,nsis}
+bun run typecheck      # tsc --noEmit (renderer)
+bun run check:rust     # cargo check on src-tauri
+bun run lint           # ESLint (flat config: eslint.config.mjs)
+cargo test --manifest-path src-tauri/Cargo.toml              # unit tests
+cargo test --manifest-path src-tauri/Cargo.toml -- --ignored # real ffmpeg encodes (needs prepare:ffmpeg)
 ```
+
+Requires a Rust toolchain (`rustup`). `vite build` fails without `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
 
 ## Architecture
 
-Two separate TypeScript compilation targets — do not mix them:
+**Tauri 2** desktop app (migrated from Electron):
 
-| Layer | Source | Compiler | Output | tsconfig |
-|---|---|---|---|---|
-| Renderer | `app/renderer/` | Vite (bundler mode) | `dist/renderer/` | `tsconfig.json` |
-| Electron main + preload | `app/electron/` | `tsc` | `dist/electron/electron/` | `tsconfig.electron.json` |
-| Shared lib | `app/lib/` | `tsc` (same config) | `dist/electron/lib/` | `tsconfig.electron.json` |
+| Layer | Source | Notes |
+|---|---|---|
+| Renderer | `app/renderer/` | React SPA built by Vite → `dist/renderer/` (`tsconfig.json`) |
+| Backend | `src-tauri/src/` | Rust: `lib.rs` (commands, window, setup), `ffmpeg.rs`, `media.rs`, `store.rs`, `updates.rs` |
+| Bridge | `app/renderer/lib/nativeApi.ts` | Installs `window.nativeAPI` (typed in `env.d.ts`) using `invoke()` / `listen()` |
 
-- `package.json` `"main"` points to `dist/electron/electron/main.js` (CJS).
-- `tsconfig.electron.json` has `rootDir: "app"` and `include: ["app/electron", "app/lib"]` so that `app/lib/` code can be imported by the main process. **Do not change `rootDir` back to `app/electron`** — it will break the import of `app/lib/ffmpeg.ts`.
-- Electron main loads the Vite dev server in dev (**`http://127.0.0.1:5173`** — see `vite.config.ts` `server.host`) after waiting until the port responds, and `dist/renderer/index.html` in production (see `app/electron/main.ts`). Older docs may say `localhost`; prefer `127.0.0.1` in dev to match Vite binding.
-- Preload uses `contextBridge` + `contextIsolation: true`. All new IPC APIs go in `app/electron/preload.ts` and are typed under `window.electronAPI`.
+- **FFmpeg** ships as a Tauri sidecar (`bundle.externalBin: binaries/ffmpeg`). `scripts/prepare-ffmpeg.mjs` copies the `ffmpeg-static` binary to `src-tauri/binaries/ffmpeg-<target-triple>` (gitignored); `--target <triple>` downloads another arch. At runtime it sits next to the app executable (`ffmpeg::ffmpeg_bin()`, override with `NEXTCONVERT_FFMPEG`).
+- **Window** is frameless (`decorations(false)`), created in `setup` in `lib.rs`. Title-bar dragging uses `data-tauri-drag-region` (on the element itself, not children).
+- **Dev:** `WebviewUrl::App` → `build.devUrl` **`http://127.0.0.1:5173`** (matches `vite.config.ts` `server.host`).
+- **Production:** renderer is served from **`http://localhost:41923`** (fallback: random free port) via `tauri-plugin-localhost`, because Clerk needs an http origin. That origin counts as *remote* for Tauri's ACL, so **every command must be listed in `src-tauri/build.rs` (`AppManifest`) and in `src-tauri/permissions/app-commands.toml`** — otherwise it works in dev and fails silently in production with "not allowed by ACL".
+- **Drag & drop:** Tauri intercepts OS file drops; `DropZone.tsx` uses `getCurrentWebview().onDragDropEvent` and `nativeAPI.expandImagePaths` (folders → images).
+- **Persistence:** `store.rs` reads/writes the same JSON file Electron used — `<data_dir>/nextconvert/nextconvert-settings.json` — so settings, templates and `deviceId` (device licensing) carry over. Don't move it.
 
 ## Folder structure
 
 ```
 app/
-  electron/     main.ts, preload.ts  (Node/Electron, CJS output)
   renderer/     React SPA — index.html, main.tsx, App.tsx, globals.css
   renderer/components/   UI components
   renderer/pages/        Page-level components
-  lib/          ffmpeg.ts + store utilities (main-process only imports)
-docs/           APP_SPEC.md, AI_INSTRUCTIONS.md, UPDATE_WORKFLOW.md
+  renderer/lib/nativeApi.ts  Tauri bridge (window.nativeAPI)
+  lib/          utils.ts (cn) — shared renderer helpers
+src-tauri/      Rust backend, tauri.conf.json, capabilities/, permissions/, icons/
+scripts/        prepare-ffmpeg.mjs
+docs/           APP_SPEC.md, AI_INSTRUCTIONS.md, UPDATE_WORKFLOW.md (some still describe Electron)
 .cursor/rules/ nextconvert.mdc  — short agent context (Reel Stories UI, FFmpeg, persistence)
-dist/           Build output (gitignored)
+dist/           Renderer build output (gitignored)
 ```
 
 ## Tailwind + shadcn/ui
@@ -47,18 +56,19 @@ dist/           Build output (gitignored)
 - Tailwind 3 with CSS variable tokens defined in `app/renderer/globals.css`.
 - `components.json` is configured for shadcn/ui CLI: `npx shadcn@latest add <component>` places components in `app/renderer/components/ui/` and uses `app/lib/utils.ts` for `cn()`.
 - **After any `shadcn add`**, verify the generated file imports `cn` as `@/lib/utils`, not `app/lib/utils` — the CLI sometimes emits the bare path, which Vite cannot resolve.
-- `postcss.config.js` uses `module.exports` (CJS syntax). Do **not** convert it to ESM — the package has no `"type": "module"` and Electron main requires CJS output.
+- `postcss.config.js` uses `module.exports` (CJS syntax). Do **not** convert it to ESM — the package has no `"type": "module"`, so Vite's PostCSS loader expects CJS.
 
 ## Critical quirks
 
-- **No `"type": "module"`** in `package.json` — intentional. Electron main compiles to CJS; adding `"type": "module"` breaks `dist/electron/main.js`.
-- `postcss.config.js` must stay as CJS (`module.exports = ...`). Using `export default` causes Vite's PostCSS loader to fail.
+- `postcss.config.js` must stay as CJS (`module.exports = ...`); the package has no `"type": "module"`.
 - `tailwind.config.ts` content glob targets `app/renderer/**/*.{ts,tsx}` — add paths here if new directories are added outside `app/renderer/`.
-- `vite.config.ts` sets `root: "app/renderer"` and `base: "./"`. The `./` base is required for Electron's `loadFile()` to resolve assets correctly in production.
+- `vite.config.ts` sets `root: "app/renderer"` and `base: "./"`.
+- Bundle identifier is `com.nextconvert.desktop` (Tauri warns on IDs ending in `.app`).
+- Updates are the manual GitHub-release flow in `updates.rs`; `choose_asset` accepts Tauri (`_aarch64.dmg`, `_x64.dmg`, `-setup.exe`) and legacy `-arm64.dmg` names.
 
-## Platform
+## Platform / CI
 
-Electron binary in `node_modules/electron/dist/Electron.app` is macOS-only. Re-run `bun install` on other platforms.
+`.github/workflows/build-desktop.yml` builds macOS arm64, macOS x64 (cross-compiled, ffmpeg via `--target`) and Windows x64, and publishes `.dmg` / NSIS `.exe` on `v*` tags. Builds are unsigned.
 
 ---
 
@@ -84,9 +94,9 @@ High-level mental model:
 2. **Optional B-roll** (folder + **Music & video background** in Settings → **Enable video background**): random clip **looped** under the composited photo. **Photo layout** (**`photoFit`**): **cover** (default), **contain** (letterbox / inset overlay), **stretch**.
 3. **Optional music**: **non-repeating shuffle** (`ShuffleQueue` in **`hooks/useConvert.ts`**). FFmpeg **never** `-map`s B-roll audio; only optional music stream.
 
-### FFmpeg (`app/lib/ffmpeg.ts`)
+### FFmpeg (`src-tauri/src/ffmpeg.rs`)
 
-- `convertOne` / IPC **`convert`** — one MP4 per call.
+- `ffmpeg::convert` / command **`convert_run`** — one MP4 per call; cancel via **`convert_cancel`** (kills the child).
 - **Still:** `-loop 1` image → **`stillImageVF`** (fit mode) → optional AAC from music input.
 - **Video-bg:** `-stream_loop -1` input 0; optional `-loop 1` overlay PNG; **`filter_complex`**: scaled/cropped bg, optional color wash (`drawbox`), overlay with **`format=yuva420p`** where needed.
 - **Quality:** UI 0–100 maps to **`qualityToCrf`** ≈ **CRF 35 (small)** … **18 (sharp)** — *not* the old linear 0→51 scale (avoid multi‑100 MB short reels).
@@ -97,18 +107,26 @@ High-level mental model:
 ### Renderer orchestration (`hooks/useConvert.ts`)
 
 - Worker pool size: **`effectiveConcurrency(settings.concurrentJobs, tasks.length)`**.
-- **`batchDir`** naming once per batch; **`convert:progress`** keyed by **`jobId`**.
+- **`batchDir`** naming once per batch; **`convert:progress`** event keyed by **`jobId`**.
 
-### Settings / persistence (`useSettings.ts` + **`app/electron/main.ts`**)
+### Settings / persistence (`useSettings.ts` + **`src-tauri/src/lib.rs`**)
 
 - **`saveAllSettings`** persists **`PersistedSettings` / settingsV2** including **`photoFit`**, **`concurrentJobs`**, **`videoBgOverlay`** (`overlayColor`, `overlayOpacity`, `overlayImageMaxPercent`), plus watermark/music/output/metadata/encoder/etc.
-- **Folder paths / enabled flags:** still via **`videobg:*`** and **`music:*`** store keys; **`getSavedVideoBgFolder`** → merge **`{ …cur.videoBg, enabled, folderPath, files, fileCount }`** without dropping overlay_* fields populated from **`videoBgOverlay`** / local state.
+- **Folder paths / enabled flags:** still via **`videobg_*`** and **`music_*`** commands / store keys; **`getSavedVideoBgFolder`** → merge **`{ …cur.videoBg, enabled, folderPath, files, fileCount }`** without dropping overlay_* fields populated from **`videoBgOverlay`** / local state.
 
 ### Auxiliary IPC
 
-- **`file:getSizes(paths)`**: map path → byte size (`main` + preload + **`env.d.ts`**).
+- **`file_get_sizes(paths)`** (`nativeAPI.getFileSizes`): map path → byte size.
 
-### New IPC checklist
+### AI content generation
 
-**`app/electron/main.ts`** handler → **`app/electron/preload.ts`** expose → **`app/renderer/env.d.ts`** **`window.electronAPI`**.
+- **Settings → AI** (`pages/AppSettings.tsx`, title-bar ⚙) configures DeepSeek (default), OpenAI, Groq or a custom OpenAI-compatible endpoint: key, model, base URL, creativity (temperature).
+- All requests run in **`src-tauri/src/ai.rs`** (`ai_chat`, `ai_test`, `ai_list_models`) — API keys are stored in the settings file under `aiKeys` and are **never returned to the renderer** (only `hasKey` + last 4 chars).
+- Renderer state: **`hooks/useAiSettings.ts`** (shared store; migrates old `groq-key` / `oai-key` localStorage keys once). `AIGeneratePanel` only picks writing style + count and calls `nativeAPI.aiChat`.
+
+### New command checklist
+
+1. `#[tauri::command]` in **`src-tauri/src/lib.rs`** + add to `generate_handler!`
+2. Add the name to **`src-tauri/build.rs`** `COMMANDS` and `allow-<kebab-name>` to **`src-tauri/permissions/app-commands.toml`**
+3. Expose it in **`app/renderer/lib/nativeApi.ts`** and type it under **`window.nativeAPI`** in **`app/renderer/env.d.ts`**
 

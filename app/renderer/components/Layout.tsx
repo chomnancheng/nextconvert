@@ -2,9 +2,13 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/renderer/components/
 import AuthBar from "@/renderer/components/AuthBar";
 import DeviceGate from "@/renderer/components/DeviceGate";
 import { Show, SignIn } from "@clerk/react";
-import { DownloadCloud, Film, Loader2, Maximize2, Minimize2, Minus, Moon, Sun, X } from "lucide-react";
+import { Clapperboard, Film, Settings2, ShieldAlert } from "lucide-react";
+import TitleBar from "@/renderer/components/TitleBar";
 import ImageToReels from "@/renderer/pages/ImageToReels";
-import { type CSSProperties, useEffect, useState } from "react";
+import AppSettings from "@/renderer/pages/AppSettings";
+import { AppNavContext, type AppNav, type AppPage } from "@/renderer/lib/appNav";
+import { cn } from "@/lib/utils";
+import { useEffect, useMemo, useState } from "react";
 
 const clerkEnabled = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim());
 const authRequired = import.meta.env.PROD;
@@ -12,7 +16,9 @@ const authRequired = import.meta.env.PROD;
 function MissingAuthConfig() {
   return (
     <main className="flex flex-1 flex-col items-center justify-center gap-6 overflow-auto px-6 py-10 text-center">
-      <Film className="h-14 w-14 text-destructive" aria-hidden />
+      <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-destructive/10 text-destructive">
+        <ShieldAlert className="h-7 w-7" aria-hidden />
+      </div>
       <div className="max-w-md space-y-2">
         <h1 className="text-xl font-semibold tracking-tight">Authentication is not configured</h1>
         <p className="text-sm text-muted-foreground">
@@ -30,7 +36,11 @@ export default function Layout() {
   const [theme, setTheme] = useState<"light" | "dark">("light");
   const [hasUpdate, setHasUpdate] = useState(false);
   const [currentVersion, setCurrentVersion] = useState<string>("");
-  const [isMaximized, setIsMaximized] = useState(false);
+  const [page, setPage] = useState<AppPage>("reel-stories");
+  const nav = useMemo<AppNav>(
+    () => ({ page, go: setPage, openSettings: () => setPage("settings") }),
+    [page],
+  );
 
   useEffect(() => {
     const saved = localStorage.getItem("themeMode");
@@ -42,7 +52,7 @@ export default function Layout() {
   useEffect(() => {
     const check = async () => {
       setIsChecking(true);
-      const result = await window.electronAPI.checkForUpdates();
+      const result = await window.nativeAPI.checkForUpdates();
       if (!result.ok) {
         setHasUpdate(false);
         setUpdateMessage("Update unavailable");
@@ -63,12 +73,6 @@ export default function Layout() {
     void check();
   }, []);
 
-  useEffect(() => {
-    window.electronAPI.isWindowMaximized().then(setIsMaximized).catch(() => {
-      setIsMaximized(false);
-    });
-  }, []);
-
   const toggleTheme = () => {
     const next = theme === "dark" ? "light" : "dark";
     setTheme(next);
@@ -80,7 +84,7 @@ export default function Layout() {
     if (isChecking || !hasUpdate) return;
     setIsChecking(true);
     setUpdateMessage("Downloading update...");
-    const download = await window.electronAPI.downloadLatestUpdate();
+    const download = await window.nativeAPI.downloadLatestUpdate();
     if (!download.ok) {
       setUpdateMessage(`Download failed: ${download.error ?? "Unknown error"}`);
       setIsChecking(false);
@@ -91,108 +95,68 @@ export default function Layout() {
     setIsChecking(false);
   };
 
-  const handleToggleMaximize = async () => {
-    const next = await window.electronAPI.toggleMaximizeWindow();
-    setIsMaximized(next);
-  };
-
   const mainInner = (isAdmin = false) => (
-    <Tabs defaultValue="reel-stories" className="flex flex-1 flex-col overflow-hidden">
-      <TabsList className="w-fit">
-        <TabsTrigger value="reel-stories">Reel Stories</TabsTrigger>
-      </TabsList>
-
-      <TabsContent value="reel-stories" className="flex flex-1 overflow-hidden mt-4">
+    <>
+      {/* forceMount keeps queued files / progress alive while visiting Settings. */}
+      <TabsContent
+        value="reel-stories"
+        forceMount
+        className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden"
+      >
         <ImageToReels isAdmin={isAdmin} />
       </TabsContent>
-    </Tabs>
+      <TabsContent value="settings" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <AppSettings />
+      </TabsContent>
+    </>
+  );
+
+  const navTabs = (
+    <TabsList className="h-8 gap-0.5 rounded-lg bg-foreground/[0.05] p-0.5">
+      <TabsTrigger
+        value="reel-stories"
+        className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
+      >
+        <Clapperboard className="h-3.5 w-3.5" />
+        Reel Stories
+      </TabsTrigger>
+    </TabsList>
   );
 
   return (
-    <div className="flex h-screen flex-col bg-background text-foreground overflow-hidden">
-      {/* Header */}
-      <header
-        className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-border px-4"
-        style={{ WebkitAppRegion: "drag" } as CSSProperties}
-      >
-        <div className="flex min-w-0 items-center gap-3">
-          <Film className="h-5 w-5 text-primary" />
-          <span className="text-base font-semibold tracking-tight">NextConvert</span>
-        </div>
-        <div className="flex min-w-0 shrink-0 items-center gap-3" style={{ WebkitAppRegion: "no-drag" } as CSSProperties}>
-          <AuthBar />
-          {currentVersion && (
-            <span className="hidden text-xs text-muted-foreground lg:inline">Current version: {currentVersion}</span>
-          )}
-          {updateMessage && (
-            <span className="hidden max-w-[220px] truncate text-xs text-muted-foreground xl:inline">{updateMessage}</span>
-          )}
-          {hasUpdate && (
+    <AppNavContext.Provider value={nav}>
+    <Tabs
+      value={page}
+      onValueChange={(v) => setPage(v as AppPage)}
+      className="flex h-screen flex-col overflow-hidden bg-background text-foreground"
+    >
+      <TitleBar
+        center={<div className="ml-3 border-l border-border pl-3">{navTabs}</div>}
+        right={
+          <>
             <button
               type="button"
-              title="Download update"
-              className="inline-flex items-center gap-2 rounded-md border border-border px-3 py-1.5 text-sm hover:bg-accent disabled:opacity-60"
-              onClick={handleUpdateClick}
-              disabled={isChecking}
+              title="Settings"
+              aria-pressed={page === "settings"}
+              onClick={() => setPage(page === "settings" ? "reel-stories" : "settings")}
+              className={cn("btn-ghost btn-icon h-7 w-7", page === "settings" && "bg-accent text-foreground")}
             >
-              {isChecking ? (
-                <Loader2 className="h-4 w-4 shrink-0 animate-spin" aria-hidden />
-              ) : (
-                <DownloadCloud className="h-4 w-4 shrink-0" aria-hidden />
-              )}
-              {isChecking ? "Checking…" : "Update"}
+              <Settings2 className="h-4 w-4" />
+              <span className="sr-only">Settings</span>
             </button>
-          )}
-          <button
-            type="button"
-            title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border hover:bg-accent"
-            onClick={toggleTheme}
-          >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-foreground" aria-hidden />
-            ) : (
-              <Moon className="h-4 w-4 text-foreground" aria-hidden />
-            )}
-            <span className="sr-only">{theme === "dark" ? "Light mode" : "Dark mode"}</span>
-          </button>
-          <div className="flex shrink-0 items-center overflow-hidden rounded-md border border-border bg-card">
-            <button
-              type="button"
-              title="Minimize"
-              className="inline-flex h-8 w-9 items-center justify-center hover:bg-accent"
-              onClick={() => {
-                void window.electronAPI.minimizeWindow();
-              }}
-            >
-              <Minus className="h-4 w-4" aria-hidden />
-              <span className="sr-only">Minimize</span>
-            </button>
-            <button
-              type="button"
-              title={isMaximized ? "Restore" : "Maximize"}
-              className="inline-flex h-8 w-9 items-center justify-center hover:bg-accent"
-              onClick={() => {
-                void handleToggleMaximize();
-              }}
-            >
-              {isMaximized ? <Minimize2 className="h-4 w-4" aria-hidden /> : <Maximize2 className="h-4 w-4" aria-hidden />}
-              <span className="sr-only">{isMaximized ? "Restore window" : "Maximize window"}</span>
-            </button>
-            <button
-              type="button"
-              title="Close"
-              className="inline-flex h-8 w-9 items-center justify-center hover:bg-destructive hover:text-destructive-foreground"
-              onClick={() => {
-                void window.electronAPI.closeWindow();
-              }}
-            >
-              <X className="h-4 w-4" aria-hidden />
-              <span className="sr-only">Close</span>
-            </button>
-          </div>
-        </div>
-      </header>
+            <AuthBar />
+          </>
+        }
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        version={currentVersion}
+        update={{
+          available: hasUpdate,
+          busy: hasUpdate && isChecking,
+          message: updateMessage,
+          onClick: () => void handleUpdateClick(),
+        }}
+      />
 
       {/* Main: packaged builds require Clerk; local dev can still run without auth env. */}
       {authRequired && !clerkEnabled ? (
@@ -201,11 +165,13 @@ export default function Layout() {
         <>
           <Show when="signed-out">
             <main className="flex flex-1 flex-col items-center justify-center gap-6 overflow-auto px-6 py-10 text-center">
-              <Film className="h-14 w-14 text-primary" aria-hidden />
-              <div className="max-w-md space-y-2">
-                <h1 className="text-xl font-semibold tracking-tight">Sign in to use NextConvert</h1>
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7472f5] to-[#4644d4] text-white shadow-md">
+                <Film className="h-7 w-7" aria-hidden />
+              </div>
+              <div className="max-w-md space-y-1.5">
+                <h1 className="text-xl font-semibold tracking-tight">Welcome to NextConvert</h1>
                 <p className="text-sm text-muted-foreground">
-                  Reel Stories and conversion run only after you sign in with your account.
+                  Sign in with your account to start turning images into Reel Stories.
                 </p>
               </div>
               <SignIn fallbackRedirectUrl="/" routing="hash" />
@@ -213,15 +179,14 @@ export default function Layout() {
           </Show>
           <Show when="signed-in">
             <DeviceGate>
-              {(isAdmin) => (
-                <main className="flex flex-1 flex-col overflow-hidden px-6 pt-5 pb-6">{mainInner(isAdmin)}</main>
-              )}
+              {(isAdmin) => <main className="flex flex-1 flex-col overflow-hidden">{mainInner(isAdmin)}</main>}
             </DeviceGate>
           </Show>
         </>
       ) : (
-        <main className="flex flex-1 flex-col overflow-hidden px-6 pt-5 pb-6">{mainInner()}</main>
+        <main className="flex flex-1 flex-col overflow-hidden">{mainInner()}</main>
       )}
-    </div>
+    </Tabs>
+    </AppNavContext.Provider>
   );
 }

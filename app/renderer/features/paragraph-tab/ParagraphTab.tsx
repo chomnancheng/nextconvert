@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback, useEffect } from "react";
+import { fileManagerName } from "@/renderer/lib/platform";
 import {
   Loader2,
   Clapperboard,
@@ -177,7 +178,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     if (pairs.length === 0) return;
     const paths = [...new Set(pairs.map((p) => p.path))];
     let cancelled = false;
-    void window.electronAPI.getFileSizes(paths).then((sizeMap) => {
+    void window.nativeAPI.getFileSizes(paths).then((sizeMap) => {
       if (cancelled) return;
       setOutputSizesById((prev) => {
         const next = { ...prev };
@@ -252,7 +253,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
         const dataUrl = await renderHtmlTemplateToDataUrl(selectedLayout, selectedTemplate, item.text, { dims, transparent });
         const base64   = dataUrl.split(",")[1];
         const filename = `post_${String(i + 1).padStart(3, "0")}.png`;
-        const tempPath = await window.electronAPI.saveParagraphTempImage(base64, filename);
+        const tempPath = await window.nativeAPI.saveParagraphTempImage(base64, filename);
         syntheticFiles.push({
           id: item.id,
           name: `Post #${item.lineNumber}`,
@@ -271,7 +272,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     await run(syntheticFiles, "by-images", settings, {
       outputDirOverride: selectedTemplate.outputDir?.trim() || undefined,
     });
-    void window.electronAPI.cleanupParagraphTemp();
+    void window.nativeAPI.cleanupParagraphTemp();
   }, [selectedTemplate, selectedLayout, settings, items, run]);
 
   const handleClearAll = useCallback(() => {
@@ -557,7 +558,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
               </p>
               <button
                 type="button"
-                onClick={() => void window.electronAPI.showItem(outputPaths[outputPaths.length - 1]!)}
+                onClick={() => void window.nativeAPI.showItem(outputPaths[outputPaths.length - 1]!)}
                 className={cn(
                   "ml-auto shrink-0 inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-medium transition-colors",
                   isDone
@@ -566,7 +567,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
                 )}
               >
                 <FolderOpen className="h-3.5 w-3.5" />
-                Show in Finder
+                Show in {fileManagerName}
               </button>
             </div>
           )}

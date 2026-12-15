@@ -143,7 +143,7 @@ export function useSettings() {
   ]);
 
   const persistSettings = useCallback((next: Settings) => {
-    void window.electronAPI.saveAllSettings({
+    void window.nativeAPI.saveAllSettings({
       preset: next.preset,
       customWidth: next.customWidth,
       customHeight: next.customHeight,
@@ -166,9 +166,9 @@ export function useSettings() {
         overlayImageMaxPercent: next.videoBg.overlayImageMaxPercent,
       },
     }).catch(() => {
-      void window.electronAPI.saveOutputDir(next.outputDir);
-      void window.electronAPI.saveGpuEncoder(next.encoder);
-      void window.electronAPI.saveMusicEnabled(next.music.enabled);
+      void window.nativeAPI.saveOutputDir(next.outputDir);
+      void window.nativeAPI.saveGpuEncoder(next.encoder);
+      void window.nativeAPI.saveMusicEnabled(next.music.enabled);
     });
   }, []);
 
@@ -182,7 +182,7 @@ export function useSettings() {
 
   // Restore persisted settings once on mount
   useEffect(() => {
-    window.electronAPI.getSavedSettings().then((saved) => {
+    window.nativeAPI.getSavedSettings().then((saved) => {
       setSettings((s) => {
         const vbo = saved.videoBgOverlay;
         const next: Settings = {
@@ -215,7 +215,7 @@ export function useSettings() {
         };
 
         if (next.music.folderPath) {
-          window.electronAPI.scanMusicFolder(next.music.folderPath).then((result) => {
+          window.nativeAPI.scanMusicFolder(next.music.folderPath).then((result) => {
             setSettings((cur) => ({
               ...cur,
               music: { ...cur.music, files: result.files, fileCount: result.count },
@@ -224,7 +224,7 @@ export function useSettings() {
         }
 
         // Restore video bg folder
-        window.electronAPI.getSavedVideoBgFolder().then((vbg) => {
+        window.nativeAPI.getSavedVideoBgFolder().then((vbg) => {
           setSettings((cur) => ({
             ...cur,
             videoBg: {
@@ -245,7 +245,7 @@ export function useSettings() {
       console.error("[useSettings] getSavedSettings failed:", err);
       setLoaded(true);
     });
-    window.electronAPI.listEncoders().then((items) => {
+    window.nativeAPI.listEncoders().then((items) => {
       if (items.length > 0) {
         setEncoders(items.map((x) => ({ value: x.value as EncoderMode, label: x.label })));
       }
@@ -279,7 +279,7 @@ export function useSettings() {
     updateSettings((s) => ({ ...s, videoBg: { ...s.videoBg, ...patch } }));
     // Persist enabled flag independently (like music)
     if (patch.enabled !== undefined) {
-      void window.electronAPI.saveVideoBgEnabled(patch.enabled).catch(() => {});
+      void window.nativeAPI.saveVideoBgEnabled(patch.enabled).catch(() => {});
     }
   }, [updateSettings]);
 
@@ -304,11 +304,11 @@ export function useSettings() {
   }, [updateSettings]);
 
   const reset = useCallback(() => {
-    void window.electronAPI.resetSettingsDefaults().catch(() => {
+    void window.nativeAPI.resetSettingsDefaults().catch(() => {
       // Fallback for older main process versions.
-      void window.electronAPI.saveOutputDir("");
-      void window.electronAPI.saveGpuEncoder("auto");
-      void window.electronAPI.saveMusicEnabled(false);
+      void window.nativeAPI.saveOutputDir("");
+      void window.nativeAPI.saveGpuEncoder("auto");
+      void window.nativeAPI.saveMusicEnabled(false);
     });
     setSettings(DEFAULT_SETTINGS);
   }, []);
