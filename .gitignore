@@ -16,7 +16,7 @@ out/
 .release/
 coverage/
 
-# Electron build artifacts
+# Desktop build artifacts
 *.asar
 *.dmg
 *.exe
@@ -69,7 +69,7 @@ Thumbs.db
 temp/
 
 # -----------------------------
-# Electron / App Data (IMPORTANT)
+# App Data (IMPORTANT)
 # -----------------------------
 # Local auth tokens, user data, settings
 user-data/

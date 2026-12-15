@@ -64,7 +64,7 @@ export async function renderHtmlTemplateToDataUrl(
   let profileImageSrc = TRANSPARENT_PIXEL;
   if (profile.profileImage) {
     try {
-      profileImageSrc = await window.electronAPI.imageToDataUrl(profile.profileImage);
+      profileImageSrc = await window.nativeAPI.imageToDataUrl(profile.profileImage);
     } catch { /* keep placeholder */ }
   }
 

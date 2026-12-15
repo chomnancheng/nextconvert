@@ -4,54 +4,127 @@
 
 @layer base {
   :root {
-    --background: #f9f9fb;
-    --foreground: #0b0a19;
+    --background: #f7f7f8;
+    --foreground: #18181b;
     --card: #ffffff;
-    --card-foreground: #0b0a19;
+    --card-foreground: #18181b;
     --popover: #ffffff;
-    --popover-foreground: #0b0a19;
+    --popover-foreground: #18181b;
     --primary: #5856e9;
     --primary-foreground: #ffffff;
-    --secondary: #e8e8fd;
-    --secondary-foreground: #0b0a19;
-    --muted: #f9f9fb;
-    --muted-foreground: #8b8b8b;
-    --accent: #e8e8fd;
-    --accent-foreground: #0b0a19;
+    --secondary: #f1f1f3;
+    --secondary-foreground: #18181b;
+    --muted: #f1f1f3;
+    --muted-foreground: #71717a;
+    --accent: #ececf0;
+    --accent-foreground: #18181b;
     --destructive: #e5484d;
     --destructive-foreground: #ffffff;
-    --border: #dcdce5;
-    --input: #eaeaea;
+    --border: #e4e4e9;
+    --input: #dcdce2;
     --ring: #5856e9;
-    --radius: 0.75rem;
+    --radius: 0.625rem;
+    /* Window chrome */
+    --chrome: #efeff2;
+    --sidebar: #fbfbfc;
+    --success: #16a34a;
+    --shadow-color: 240 6% 10%;
+    color-scheme: light;
+    accent-color: var(--primary);
   }
 
   .dark {
-    --background: #0b0a19;
-    --foreground: #eaeaea;
-    --card: #1a1a2e;
-    --card-foreground: #eaeaea;
-    --popover: #1a1a2e;
-    --popover-foreground: #eaeaea;
-    --primary: #5856e9;
+    --background: #121214;
+    --foreground: #ececef;
+    --card: #19191c;
+    --card-foreground: #ececef;
+    --popover: #1f1f23;
+    --popover-foreground: #ececef;
+    --primary: #6b69f2;
     --primary-foreground: #ffffff;
-    --secondary: #2d2d45;
-    --secondary-foreground: #eaeaea;
-    --muted: #1a1a2e;
-    --muted-foreground: #8b8b8b;
-    --accent: #39388a;
-    --accent-foreground: #eaeaea;
+    --secondary: #232327;
+    --secondary-foreground: #ececef;
+    --muted: #1f1f23;
+    --muted-foreground: #a1a1aa;
+    --accent: #26262b;
+    --accent-foreground: #ececef;
     --destructive: #f15e64;
-    --destructive-foreground: #0b0a19;
-    --border: #3a3a5a;
-    --input: #2d2d45;
-    --ring: #5856e9;
+    --destructive-foreground: #ffffff;
+    --border: #2a2a30;
+    --input: #34343b;
+    --ring: #6b69f2;
+    --chrome: #0e0e10;
+    --sidebar: #161618;
+    --success: #22c55e;
+    --shadow-color: 0 0% 0%;
+    color-scheme: dark;
   }
+
   * {
     @apply border-border;
   }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
   body {
     @apply bg-background text-foreground;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI",
+      Inter, system-ui, sans-serif;
+    font-feature-settings: "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
     letter-spacing: 0;
+    /* Desktop apps don't select UI text on drag; inputs/textareas opt back in below. */
+    -webkit-user-select: none;
+    user-select: none;
+    overscroll-behavior: none;
+  }
+
+  input,
+  textarea,
+  [contenteditable="true"],
+  .selectable {
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 25%, transparent);
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+}
+
+@layer components {
+  /* Standard desktop control sizes so every page shares one rhythm. */
+  .btn {
+    @apply inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium
+      transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none
+      disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-primary text-primary-foreground shadow-sm hover:bg-primary/90 active:bg-primary/80;
+  }
+  .btn-secondary {
+    @apply btn border border-border bg-card text-foreground shadow-xs hover:bg-accent;
+  }
+  .btn-ghost {
+    @apply btn text-muted-foreground hover:bg-accent hover:text-foreground;
+  }
+  .btn-icon {
+    @apply btn w-8 px-0;
+  }
+  .field-label {
+    @apply text-[11px] font-medium uppercase tracking-wide text-muted-foreground;
+  }
+  .panel {
+    @apply rounded-lg border border-border bg-card shadow-xs;
   }
 }

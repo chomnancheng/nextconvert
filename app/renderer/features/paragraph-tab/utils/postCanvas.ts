@@ -267,7 +267,7 @@ export async function renderPostToDataUrl(
   let profileImg: HTMLImageElement | null = null;
   if (template.profileImage) {
     try {
-      const dataUrl = await window.electronAPI.imageToDataUrl(template.profileImage);
+      const dataUrl = await window.nativeAPI.imageToDataUrl(template.profileImage);
       profileImg = await loadImg(dataUrl);
     } catch { /* fallback avatar */ }
   }

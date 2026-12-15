@@ -131,20 +131,62 @@ interface TemplateRecord {
   createdAt: string;
 }
 
+interface AiProvider {
+  id: "deepseek" | "openai" | "groq" | "custom";
+  label: string;
+  baseUrl: string;
+  defaultBaseUrl: string;
+  model: string;
+  defaultModel: string;
+  keyUrl: string;
+  keyPlaceholder: string;
+  requiresKey: boolean;
+  hasKey: boolean;
+  /** Last 4 characters of the saved key (the key itself never reaches the renderer). */
+  keyHint: string;
+}
+
+interface AiSettings {
+  activeProvider: AiProvider["id"];
+  /** 0–2 */
+  temperature: number;
+  providers: AiProvider[];
+}
+
+interface AiSettingsPatch {
+  activeProvider?: AiProvider["id"];
+  temperature?: number;
+  providers?: Partial<Record<AiProvider["id"], { baseUrl?: string; model?: string }>>;
+}
+
+interface AiChatMessage {
+  role: "system" | "user" | "assistant";
+  content: string;
+}
+
+interface AiTestResult {
+  ok: boolean;
+  message: string;
+  latencyMs: number;
+}
+
 interface Window {
-  electronAPI: {
+  nativeAPI: {
     getDeviceId: () => Promise<string>;
     getDeviceName: () => Promise<string>;
     openFiles: () => Promise<string[]>;
     openFolder: () => Promise<string[]>;
     pickFolder: (defaultPath?: string) => Promise<string>;
+    /** Drag-and-drop: keeps image paths, expands folders to the images inside (recursive). */
+    expandImagePaths: (paths: string[]) => Promise<string[]>;
     convert: (jobId: string, options: ConvertOptions) => Promise<ConvertResult>;
     onConvertProgress: (cb: (jobId: string, percent: number) => void) => () => void;
     showItem: (filePath: string) => Promise<void>;
     openPrivacySettings: () => Promise<void>;
+    /** Opens an https URL in the default browser. */
+    openUrl: (url: string) => Promise<void>;
     imageToDataUrl: (filePath: string) => Promise<string>;
     getFileSizes: (paths: string[]) => Promise<Record<string, number>>;
-    getFilePath: (file: File) => string;
     scanMusicFolder: (dir: string) => Promise<MusicScanResult>;
     getSavedMusicFolder: () => Promise<MusicSavedFolder>;
     saveMusicEnabled: (enabled: boolean) => Promise<void>;
@@ -169,5 +211,13 @@ interface Window {
     saveTemplates: (templates: TemplateRecord[]) => Promise<void>;
     saveParagraphTempImage: (base64Data: string, filename: string) => Promise<string>;
     cleanupParagraphTemp: () => Promise<void>;
+    aiGetSettings: () => Promise<AiSettings>;
+    aiSaveSettings: (patch: AiSettingsPatch) => Promise<AiSettings>;
+    /** Pass null/empty to remove the saved key. */
+    aiSetKey: (providerId: AiProvider["id"], key: string | null) => Promise<AiSettings>;
+    aiTest: (providerId: AiProvider["id"]) => Promise<AiTestResult>;
+    aiListModels: (providerId: AiProvider["id"]) => Promise<string[]>;
+    /** Chat completion with the active provider (or `providerId`). Rejects with a user-facing message. */
+    aiChat: (messages: AiChatMessage[], opts?: { temperature?: number; providerId?: AiProvider["id"] }) => Promise<string>;
   };
 }

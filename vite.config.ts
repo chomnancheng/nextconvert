@@ -39,6 +39,8 @@ export default defineConfig(({ command, mode }: ConfigEnv) => {
   return {
     root: "app/renderer",
     envDir: __dirname,
+    // Keep Tauri CLI output visible in `bun run dev`.
+    clearScreen: false,
     plugins: [react()],
     define: Object.fromEntries(
       Object.entries(publicEnv).map(([key, value]) => [`import.meta.env.${key}`, JSON.stringify(value)]),
@@ -64,9 +66,10 @@ export default defineConfig(({ command, mode }: ConfigEnv) => {
     },
     server: {
       port: 5173,
+      watch: { ignored: ["**/src-tauri/**"] },
       strictPort: true,
-      // Must match Electron dev URL (127.0.0.1). Default "localhost" can bind IPv6-only
-      // on some Macs, so Chromium loading http://127.0.0.1:5173/ never reaches Vite → blank window.
+      // Must match tauri.conf.json `build.devUrl` (127.0.0.1). Default "localhost" can bind
+      // IPv6-only on some Macs, so the webview loading http://127.0.0.1:5173/ never reaches Vite.
       host: "127.0.0.1",
       hmr: {
         host: "127.0.0.1",

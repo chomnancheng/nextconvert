@@ -24,7 +24,10 @@ import type {
   PhotoFitMode,
 } from "@/renderer/hooks/useSettings";
 import { PRESET_LABELS, PHOTO_FIT_LABELS } from "@/renderer/hooks/useSettings";
-import { FolderOpen, Music2, Film, AlertTriangle, ChevronDown } from "lucide-react";
+import {
+  FolderOpen, Music2, Film, AlertTriangle, ChevronRight, MonitorPlay, Cpu, Stamp, FileText,
+  ChevronsDownUp, ChevronsUpDown, RotateCcw, type LucideIcon,
+} from "lucide-react";
 
 // ---------------------------------------------------------------------------
 // Props
@@ -63,6 +66,14 @@ const SETTINGS_GROUP_IDS = [
 
 type SettingsGroupId = (typeof SETTINGS_GROUP_IDS)[number];
 
+const GROUP_ICONS: Record<SettingsGroupId, LucideIcon> = {
+  "settings-output": MonitorPlay,
+  "settings-encoding": Cpu,
+  "settings-audio-visual": Music2,
+  "settings-watermark": Stamp,
+  "settings-metadata": FileText,
+};
+
 function CollapseGroup({
   groupId,
   title,
@@ -76,32 +87,32 @@ function CollapseGroup({
   onToggle: () => void;
   children: React.ReactNode;
 }) {
+  const Icon = GROUP_ICONS[groupId as SettingsGroupId] ?? MonitorPlay;
   return (
-    <div data-settings-group={groupId} className="rounded-md border border-border overflow-hidden">
+    <div data-settings-group={groupId} className="border-b border-border">
       <button
         type="button"
         aria-expanded={open}
         aria-controls={`${groupId}-panel`}
         id={`${groupId}-trigger`}
         onClick={onToggle}
-        className="flex w-full items-center gap-2 px-2.5 py-2 text-left hover:bg-muted/60 transition-colors"
+        className="group flex h-10 w-full items-center gap-2.5 px-4 text-left transition-colors hover:bg-accent/60"
       >
-        <ChevronDown
+        <Icon className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
+        <span className="flex-1 text-[13px] font-medium">{title}</span>
+        <ChevronRight
           className={cn(
-            "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-200",
-            open && "rotate-180",
+            "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
+            open && "rotate-90",
           )}
         />
-        <span className="text-[11px] font-semibold uppercase tracking-widest text-muted-foreground">
-          {title}
-        </span>
       </button>
       {open && (
         <div
           id={`${groupId}-panel`}
           role="region"
           aria-labelledby={`${groupId}-trigger`}
-          className="flex flex-col gap-3 border-t border-border px-2.5 pb-3 pt-2.5"
+          className="flex flex-col gap-3 px-4 pb-4 pt-1"
         >
           {children}
         </div>
@@ -173,16 +184,16 @@ export default function SettingsPanel({
   // ── IPC helpers ────────────────────────────────────────────────────────
 
   const handleBrowseMusicFolder = async () => {
-    const dir = await window.electronAPI.pickFolder(music.folderPath || undefined);
+    const dir = await window.nativeAPI.pickFolder(music.folderPath || undefined);
     if (!dir) return;
-    const result = await window.electronAPI.scanMusicFolder(dir);
+    const result = await window.nativeAPI.scanMusicFolder(dir);
     onMusic({ folderPath: dir, files: result.files, fileCount: result.count });
   };
 
   const handleBrowseVideoBgFolder = async () => {
-    const dir = await window.electronAPI.pickFolder(videoBg.folderPath || undefined);
+    const dir = await window.nativeAPI.pickFolder(videoBg.folderPath || undefined);
     if (!dir) return;
-    const result = await window.electronAPI.scanVideoBgFolder(dir);
+    const result = await window.nativeAPI.scanVideoBgFolder(dir);
     const videoBgResult = result as typeof result & { folderPath?: string; totalFiles?: number };
     onVideoBg({
       folderPath: videoBgResult.folderPath ?? dir,
@@ -193,12 +204,12 @@ export default function SettingsPanel({
   };
 
   const handleBrowseOutputDir = async () => {
-    const dir = await window.electronAPI.pickFolder(settings.outputDir || undefined);
+    const dir = await window.nativeAPI.pickFolder(settings.outputDir || undefined);
     if (dir) onOutputDir(dir);
   };
 
   const handleBrowseWatermarkImage = async () => {
-    const paths = await window.electronAPI.openFiles();
+    const paths = await window.nativeAPI.openFiles();
     if (paths.length > 0) onWatermark({ imagePath: paths[0] });
   };
 
@@ -233,35 +244,28 @@ export default function SettingsPanel({
   };
 
   return (
-    <div className={cn("flex flex-col gap-2 py-1 pb-6", disabled && "select-none")}>
-      <p className="text-[11px] text-muted-foreground -mb-1">
-        Settings save automatically when you change them.
-      </p>
-
-      <div className="flex flex-wrap gap-1.5 -mt-0.5 mb-0.5">
+    <div className={cn("flex flex-col pb-6", disabled && "select-none")}>
+      <div className="sticky top-0 z-10 flex h-11 items-center gap-1 border-b border-border bg-sidebar/90 pl-4 pr-2 backdrop-blur">
+        <div className="min-w-0 flex-1">
+          <h2 className="text-[13px] font-semibold">Settings</h2>
+        </div>
         <button
           type="button"
           disabled={disabled}
           onClick={collapseAllGroups}
-          className={cn(
-            "rounded-md border border-border bg-background px-2 py-1 text-[10px] font-medium text-muted-foreground",
-            "hover:bg-muted hover:text-foreground transition-colors",
-            disabled && "opacity-50 pointer-events-none",
-          )}
+          title="Collapse all"
+          className="btn-ghost btn-icon h-7 w-7"
         >
-          Collapse all
+          <ChevronsDownUp className="h-3.5 w-3.5" />
         </button>
         <button
           type="button"
           disabled={disabled}
           onClick={expandAllGroups}
-          className={cn(
-            "rounded-md border border-border bg-background px-2 py-1 text-[10px] font-medium text-muted-foreground",
-            "hover:bg-muted hover:text-foreground transition-colors",
-            disabled && "opacity-50 pointer-events-none",
-          )}
+          title="Expand all"
+          className="btn-ghost btn-icon h-7 w-7"
         >
-          Expand all
+          <ChevronsUpDown className="h-3.5 w-3.5" />
         </button>
       </div>
 
@@ -569,7 +573,7 @@ export default function SettingsPanel({
                         {videoBg.totalFiles === -1 && (
                           <button
                             type="button"
-                            onClick={() => void window.electronAPI.openPrivacySettings()}
+                            onClick={() => void window.nativeAPI.openPrivacySettings()}
                             className="self-start rounded px-2 py-0.5 text-[10px] font-medium bg-destructive/20 hover:bg-destructive/30 transition-colors"
                           >
                             Open Privacy &amp; Security Settings →
@@ -808,18 +812,16 @@ export default function SettingsPanel({
 
       </CollapseGroup>
 
-      <div className="border-t border-border pt-3">
+      <div className="flex items-center justify-between gap-2 px-4 pt-4">
+        <p className="text-[11px] text-muted-foreground">Changes save automatically.</p>
         <button
           type="button"
           onClick={onResetDefaults}
           disabled={disabled}
-          className={cn(
-            "inline-flex h-8 items-center rounded-md border border-border px-3 text-xs font-medium",
-            "text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-            disabled && "opacity-50 pointer-events-none",
-          )}
+          className="btn-ghost h-7 px-2 text-xs"
         >
-          Reset to default
+          <RotateCcw className="h-3 w-3" />
+          Reset
         </button>
       </div>
 

@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/renderer/components/ui/select";
-import { FolderOpen, Pencil, Plus } from "lucide-react";
+import { FolderOpen, Images, Pencil, Plus, Type } from "lucide-react";
 
 export type ReelStoryMode = "images" | "paragraph";
 
@@ -88,7 +88,7 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
   }, [editingTemplate, deleteTemplate, selectedTemplateId, closeModal]);
 
   const handleBrowseOutputFolder = async () => {
-    const dir = await window.electronAPI.pickFolder(selectedTemplate?.outputDir || undefined);
+    const dir = await window.nativeAPI.pickFolder(selectedTemplate?.outputDir || undefined);
     if (!dir || !selectedTemplate) return;
     updateTemplate(selectedTemplate.id, { outputDir: dir });
   };
@@ -127,7 +127,7 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
       return;
     }
     let cancelled = false;
-    void window.electronAPI.getFileSizes(paths).then((map) => {
+    void window.nativeAPI.getFileSizes(paths).then((map) => {
       if (cancelled) return;
       setInputSizesById(
         Object.fromEntries(
@@ -151,132 +151,131 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
     [files, inputSizesById],
   );
 
-  return (
-    <div className="flex flex-1 gap-4 overflow-hidden">
+  const modeButton = (mode: "images" | "paragraph", label: string, Icon: typeof Images) => {
+    const active = mode === "images" ? imagesMode : !imagesMode;
+    return (
+      <button
+        type="button"
+        onClick={() => setWorkMode(mode)}
+        className={cn(
+          "inline-flex h-7 items-center gap-1.5 rounded-md px-3 text-[12px] font-medium transition-colors",
+          active ? "bg-card text-foreground shadow-xs" : "text-muted-foreground hover:text-foreground",
+        )}
+      >
+        <Icon className="h-3.5 w-3.5" />
+        {label}
+      </button>
+    );
+  };
 
-      {/* ── Left: mode switch + main area + convert ── */}
-      <div className="flex flex-1 flex-col gap-3 overflow-hidden min-w-0">
-        <div
-          className="inline-flex shrink-0 rounded-lg border border-border p-0.5 bg-muted/50"
-          role="group"
-          aria-label="Story source mode"
-        >
-          <button
-            type="button"
-            className={cn(
-              "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-              imagesMode
-                ? "bg-background text-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground",
-            )}
-            onClick={() => setWorkMode("images")}
-          >
-            By Images
-          </button>
+  return (
+    <div className="flex flex-1 overflow-hidden">
+
+      {/* ── Left: workspace ── */}
+      <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+        <div className="flex shrink-0 items-end justify-between gap-4 px-6 pb-4 pt-5">
+          <div className="min-w-0">
+            <h1 className="text-[17px] font-semibold tracking-tight">Reel Stories</h1>
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
+              {imagesMode
+                ? "Turn photos into vertical videos — one image, one MP4."
+                : "Write a paragraph, render it as a post, export it as a reel."}
+            </p>
+          </div>
           {isAdmin && (
-            <button
-              type="button"
-              className={cn(
-                "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-                !imagesMode
-                  ? "bg-background text-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground",
-              )}
-              onClick={() => setWorkMode("paragraph")}
+            <div
+              className="inline-flex shrink-0 gap-0.5 rounded-lg bg-foreground/[0.05] p-0.5"
+              role="group"
+              aria-label="Story source mode"
             >
-              By Paragraph
-            </button>
+              {modeButton("images", "By Images", Images)}
+              {modeButton("paragraph", "By Paragraph", Type)}
+            </div>
           )}
         </div>
 
         {imagesMode ? (
           <>
-            <ScrollArea className="flex-1 pr-2">
-              <div className="flex flex-col gap-4">
+            <ScrollArea className="flex-1">
+              <div className="flex flex-col gap-4 px-6 pb-6">
 
-                {/* ── Profile selector ── */}
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-xs font-medium text-muted-foreground">Profile</span>
-                  <Select
-                    value={selectedTemplateId ?? ""}
-                    onValueChange={(v) => { setSelectedTemplateId(v); localStorage.setItem("img-profile-id", v); }}
-                    disabled={isLocked || templatesLoading}
-                  >
-                    <SelectTrigger className="flex-1 h-8 text-xs">
-                      <SelectValue placeholder={templatesLoading ? "Loading…" : "Select a profile…"} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {templates.length === 0 ? (
-                        <div className="px-3 py-2 text-xs text-muted-foreground">
-                          No profiles yet — click <strong>New</strong> to create one.
-                        </div>
-                      ) : (
-                        templates.map((t) => (
-                          <SelectItem key={t.id} value={t.id} className="text-xs">
-                            {t.profileName}
-                          </SelectItem>
-                        ))
-                      )}
-                    </SelectContent>
-                  </Select>
-                  {selectedTemplate && (
+                {/* ── Profile + output ── */}
+                <div className="panel grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 p-4">
+                  <label className="text-[13px] font-medium text-muted-foreground">Profile</label>
+                  <div className="flex items-center gap-2">
+                    <Select
+                      value={selectedTemplateId ?? ""}
+                      onValueChange={(v) => { setSelectedTemplateId(v); localStorage.setItem("img-profile-id", v); }}
+                      disabled={isLocked || templatesLoading}
+                    >
+                      <SelectTrigger className="h-8 flex-1 text-[13px]">
+                        <SelectValue placeholder={templatesLoading ? "Loading…" : "Select a profile…"} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {templates.length === 0 ? (
+                          <div className="px-3 py-2 text-xs text-muted-foreground">
+                            No profiles yet — click <strong>New</strong> to create one.
+                          </div>
+                        ) : (
+                          templates.map((t) => (
+                            <SelectItem key={t.id} value={t.id} className="text-[13px]">
+                              {t.profileName}
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
+                    {selectedTemplate && (
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(selectedTemplate)}
+                        disabled={isLocked}
+                        title="Edit profile"
+                        className="btn-secondary"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit
+                      </button>
+                    )}
                     <button
                       type="button"
-                      onClick={() => openEditModal(selectedTemplate)}
+                      onClick={openNewModal}
                       disabled={isLocked}
-                      title="Edit profile"
+                      title="Add new profile"
+                      className="btn-secondary"
+                    >
+                      <Plus className="h-3.5 w-3.5" />
+                      New
+                    </button>
+                  </div>
+
+                  <label className="text-[13px] font-medium text-muted-foreground">Output</label>
+                  <div className="flex items-center gap-2">
+                    <div
                       className={cn(
-                        "inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-2.5",
-                        "text-xs font-medium text-muted-foreground hover:bg-muted hover:text-foreground transition-colors",
-                        isLocked && "opacity-50 pointer-events-none",
+                        "flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md border border-input bg-background px-2.5",
+                        (!selectedTemplate || isLocked) && "opacity-50",
                       )}
                     >
-                      <Pencil className="h-3 w-3" />
-                      Edit
+                      <FolderOpen className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                      <input
+                        value={selectedTemplate?.outputDir ?? ""}
+                        readOnly
+                        placeholder={selectedTemplate ? "Settings → Output folder + /converted/" : "Select a profile first"}
+                        title={selectedTemplate?.outputDir || undefined}
+                        className="h-full min-w-0 flex-1 truncate bg-transparent text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleBrowseOutputFolder()}
+                      disabled={!selectedTemplate || isLocked}
+                      title="Choose output folder"
+                      className="btn-secondary"
+                    >
+                      Choose…
                     </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={openNewModal}
-                    disabled={isLocked}
-                    title="Add new profile"
-                    className={cn(
-                      "inline-flex h-8 items-center gap-1.5 rounded-md border border-primary/60 px-2.5",
-                      "text-xs font-medium text-primary hover:bg-primary/10 transition-colors",
-                      isLocked && "opacity-50 pointer-events-none",
-                    )}
-                  >
-                    <Plus className="h-3 w-3" />
-                    New
-                  </button>
-                </div>
-
-                {/* ── Output folder ── */}
-                <div className="flex items-center gap-2">
-                  <span className="shrink-0 text-xs font-medium text-muted-foreground">Output</span>
-                  <input
-                    value={selectedTemplate?.outputDir ?? ""}
-                    readOnly
-                    placeholder={selectedTemplate ? "Uses Settings → Output + /converted/" : "Select a profile first"}
-                    className={cn(
-                      "flex h-8 flex-1 rounded-md border border-border bg-background px-3 text-xs",
-                      "font-mono text-foreground placeholder:text-muted-foreground focus:outline-none",
-                      (!selectedTemplate || isLocked) && "opacity-50",
-                    )}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleBrowseOutputFolder()}
-                    disabled={!selectedTemplate || isLocked}
-                    title="Browse output folder"
-                    className={cn(
-                      "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-background",
-                      "hover:bg-muted transition-colors",
-                      (!selectedTemplate || isLocked) && "opacity-50 pointer-events-none",
-                    )}
-                  >
-                    <FolderOpen className="h-3.5 w-3.5" />
-                  </button>
+                  </div>
                 </div>
 
                 <DropZone
@@ -295,7 +294,7 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
               </div>
             </ScrollArea>
 
-            <div className="shrink-0 border-t border-border pt-4">
+            <div className="shrink-0 border-t border-border bg-card/80 px-6 py-3 backdrop-blur">
               <ConvertBar
                 fileCount={files.length}
                 status={status}
@@ -312,13 +311,15 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
             </div>
           </>
         ) : isAdmin ? (
-          <ParagraphTab settings={settings} />
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-6">
+            <ParagraphTab settings={settings} />
+          </div>
         ) : null}
       </div>
 
       {/* ── Right: settings panel ── */}
-      <div className="w-72 shrink-0 border-l border-border pl-4">
-        <ScrollArea className="h-full pr-2">
+      <aside className="flex w-80 shrink-0 flex-col border-l border-border bg-sidebar">
+        <ScrollArea className="h-full">
           <SettingsPanel
             settings={settings}
             onPreset={setPreset}
@@ -338,7 +339,7 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
             disabled={isLocked}
           />
         </ScrollArea>
-      </div>
+      </aside>
 
       {/* ── Profile modal ── */}
       <TemplateFormModal

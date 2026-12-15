@@ -1,5 +1,6 @@
 import { Loader2, Clapperboard, CheckCircle2, AlertCircle, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { fileManagerName } from "@/renderer/lib/platform";
 import type { ConvertStatus } from "@/renderer/hooks/useConvert";
 
 interface ConvertBarProps {
@@ -30,7 +31,7 @@ export default function ConvertBar({
   const isError = status === "error";
   const isIdle = status === "idle";
 
-  const showInFinder = (p: string) => window.electronAPI.showItem(p);
+  const showInFinder = (p: string) => window.nativeAPI.showItem(p);
   const savedCount = outputPaths.length;
   const showSavedBanner = savedCount > 0 && (isRunning || isDone);
   const latestOutputPath = savedCount > 0 ? outputPaths[savedCount - 1]! : "";
@@ -38,70 +39,64 @@ export default function ConvertBar({
   return (
     <div className="flex flex-col gap-3">
 
-      {/* ── Action row ── */}
-      <div className="flex items-center gap-3">
-        <button
-          type="button"
-          onClick={isIdle || isError ? onConvert : undefined}
-          disabled={isRunning || fileCount === 0}
-          className={cn(
-            "inline-flex items-center gap-2 rounded-lg px-5 py-2.5 text-sm font-semibold",
-            "border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-            isRunning || fileCount === 0
-              ? "cursor-not-allowed border-border bg-muted text-muted-foreground opacity-70"
-              : "cursor-pointer border-primary bg-primary text-primary-foreground hover:bg-primary/90",
-          )}
-        >
-          {isRunning
-            ? <Loader2 className="h-4 w-4 animate-spin" />
-            : <Clapperboard className="h-4 w-4" />}
-          {isRunning ? "Converting…" : "Convert"}
-        </button>
-
-        {isRunning && (
-          <button
-            type="button"
-            onClick={onStop}
-            className="inline-flex items-center gap-2 rounded-lg border border-destructive/60 px-4 py-2.5 text-sm font-semibold text-destructive hover:bg-destructive/10"
-          >
-            Stop
-          </button>
-        )}
-
-        {fileCount > 0 && isIdle && (
-          <span className="text-xs text-muted-foreground">
-            {fileCount === 1 ? "1 image → 1 video" : `${fileCount} images → ${fileCount} videos`}
-          </span>
-        )}
-
-        {(isDone || isError || (isRunning && savedCount > 0)) && (
-          <button
-            type="button"
-            onClick={onReset}
-            className="text-xs text-muted-foreground hover:text-foreground underline underline-offset-2 transition-colors"
-          >
-            Convert again
-          </button>
-        )}
-      </div>
-
-      {/* ── Progress bar ── */}
-      {(isRunning || isDone) && (
-        <div className="flex flex-col gap-1">
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
-            <div
-              className={cn(
-                "h-full rounded-full transition-all duration-200 ease-out",
-                isDone ? "bg-green-500" : "bg-primary",
-              )}
-              style={{ width: `${progress}%` }}
-            />
-          </div>
-          {isRunning && currentLabel && (
-            <p className="text-xs text-muted-foreground tabular-nums">{currentLabel}</p>
+      {/* ── Action row: status left, actions right ── */}
+      <div className="flex items-center gap-4">
+        <div className="min-w-0 flex-1">
+          {isRunning || isDone ? (
+            <div className="flex flex-col gap-1.5">
+              <div className="flex items-baseline justify-between gap-3 text-xs">
+                <span className="truncate font-medium text-foreground">
+                  {isDone ? "Conversion complete" : currentLabel || "Converting…"}
+                </span>
+                <span className="shrink-0 tabular-nums text-muted-foreground">{Math.round(progress)}%</span>
+              </div>
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-foreground/[0.08]">
+                <div
+                  className={cn(
+                    "h-full rounded-full transition-all duration-200 ease-out",
+                    isDone ? "bg-success" : "bg-primary",
+                  )}
+                  style={{ width: `${progress}%` }}
+                />
+              </div>
+            </div>
+          ) : (
+            <p className="truncate text-[13px] text-muted-foreground">
+              {fileCount === 0
+                ? "Add images to get started."
+                : fileCount === 1
+                  ? "1 image ready → 1 video"
+                  : `${fileCount} images ready → ${fileCount} videos`}
+            </p>
           )}
         </div>
-      )}
+
+        <div className="flex shrink-0 items-center gap-2">
+          {(isDone || isError || (isRunning && savedCount > 0)) && (
+            <button type="button" onClick={onReset} className="btn-ghost">
+              Start over
+            </button>
+          )}
+          {isRunning && (
+            <button
+              type="button"
+              onClick={onStop}
+              className="btn border border-destructive/40 text-destructive hover:bg-destructive/10"
+            >
+              Stop
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={isIdle || isError ? onConvert : undefined}
+            disabled={isRunning || fileCount === 0}
+            className="btn-primary h-9 px-4"
+          >
+            {isRunning ? <Loader2 className="h-4 w-4 animate-spin" /> : <Clapperboard className="h-4 w-4" />}
+            {isRunning ? "Converting…" : fileCount > 1 ? `Convert ${fileCount}` : "Convert"}
+          </button>
+        </div>
+      </div>
 
       {/* ── Saved videos (partial while running, full when done) ── */}
       {showSavedBanner && (
@@ -144,7 +139,7 @@ export default function ConvertBar({
             )}
           >
             <FolderOpen className="h-3.5 w-3.5" />
-            Show in Finder
+            Show in {fileManagerName}
           </button>
         </div>
       )}

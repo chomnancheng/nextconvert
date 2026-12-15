@@ -10,7 +10,7 @@ export function useTemplates() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    window.electronAPI
+    window.nativeAPI
       .getTemplates()
       .then((t) => {
         setTemplates(t);
@@ -20,7 +20,7 @@ export function useTemplates() {
   }, []);
 
   const persist = useCallback((next: Template[]) => {
-    void window.electronAPI.saveTemplates(next);
+    void window.nativeAPI.saveTemplates(next);
   }, []);
 
   const createTemplate = useCallback(

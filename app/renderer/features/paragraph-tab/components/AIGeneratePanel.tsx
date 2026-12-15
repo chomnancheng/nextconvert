@@ -1,5 +1,5 @@
 import { useState, useCallback } from "react";
-import { Loader2, Sparkles, Eye, EyeOff, AlertCircle, Pencil, Plus } from "lucide-react";
+import { Loader2, Sparkles, AlertCircle, Pencil, Plus, Settings2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -12,35 +12,13 @@ import type { WritingStyle } from "../types";
 import { useWritingStyles } from "../hooks/useWritingStyles";
 import WritingStyleFormModal from "./WritingStyleFormModal";
 import { countWordsInPost, isQueueablePost } from "../utils/postValidation";
+import { useAiSettings } from "@/renderer/hooks/useAiSettings";
+import { useAppNav } from "@/renderer/lib/appNav";
 
 interface AIGeneratePanelProps {
   onGenerate: (posts: string[]) => void;
   disabled?: boolean;
 }
-
-// ── Providers ─────────────────────────────────────────────────────────────
-const PROVIDERS = [
-  {
-    id: "groq",
-    label: "Groq · Llama 3 (Free)",
-    baseUrl: "https://api.groq.com/openai/v1",
-    model: "llama-3.1-8b-instant",
-    keyPlaceholder: "gsk_…",
-    keyHint: "Free key at console.groq.com",
-    storageKey: "groq-key",
-  },
-  {
-    id: "openai",
-    label: "OpenAI · GPT-4o mini",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
-    keyPlaceholder: "sk-…",
-    keyHint: "Key at platform.openai.com",
-    storageKey: "oai-key",
-  },
-] as const;
-
-type ProviderId = (typeof PROVIDERS)[number]["id"];
 
 const SYSTEM_PROMPT =
   "You are a viral Facebook post writer. Write exactly the requested number of posts. " +
@@ -93,50 +71,18 @@ function enforceWordLimit(html: string, maxWords: number): string {
   return template.innerHTML.trim();
 }
 
-function friendlyError(status: number, msg: string, providerLabel: string): string {
-  if (status === 401) return `Invalid API key — double-check your ${providerLabel} key.`;
-  if (status === 429)
-    return `Quota exceeded on ${providerLabel}. Check your billing / usage limits, or switch to a different provider.`;
-  if (status === 503 || status === 502) return `${providerLabel} is temporarily unavailable. Try again in a moment.`;
-  return msg || `API error ${status}`;
-}
-
-async function callAI(
-  provider: ProviderId,
-  apiKey: string,
-  style: WritingStyle,
-  count: number,
-): Promise<string[]> {
-  const prov = PROVIDERS.find((p) => p.id === provider)!;
+/** Generates posts with the provider configured in Settings → AI (request runs in the backend). */
+async function callAI(style: WritingStyle, count: number): Promise<string[]> {
   const wordLimit = Math.max(1, Math.floor(style.wordCount));
   const userPrompt = style.prompt
     .replace(/\{count\}/g, String(count))
     .replace(/\{wordCount\}/g, String(wordLimit)) +
     `\n\nHard limit: each post must be ${wordLimit} words or fewer. Do not exceed this word count.`;
 
-  const res = await fetch(`${prov.baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      model: prov.model,
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userPrompt },
-      ],
-      temperature: 0.85,
-    }),
-  });
-
-  if (!res.ok) {
-    const body = await res.json().catch(() => null) as { error?: { message?: string } } | null;
-    throw new Error(friendlyError(res.status, body?.error?.message ?? "", prov.label));
-  }
-
-  const data = await res.json() as { choices: Array<{ message: { content: string } }> };
-  const content = data.choices?.[0]?.message?.content ?? "";
+  const content = await window.nativeAPI.aiChat([
+    { role: "system", content: SYSTEM_PROMPT },
+    { role: "user", content: userPrompt },
+  ]);
 
   return content
     .split(/\n{2,}/)
@@ -154,14 +100,8 @@ const inputCls =
 export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePanelProps) {
   const { styles, createStyle, updateStyle, deleteStyle } = useWritingStyles();
 
-  const [provider, setProvider] = useState<ProviderId>(
-    () => (localStorage.getItem("ai-provider") as ProviderId | null) ?? "groq",
-  );
-  const [apiKeys, setApiKeys] = useState<Partial<Record<ProviderId, string>>>(() => ({
-    groq: localStorage.getItem("groq-key") ?? "",
-    openai: localStorage.getItem("oai-key") ?? "",
-  }));
-  const [showKey, setShowKey] = useState(false);
+  const { active, activeReady } = useAiSettings();
+  const { openSettings } = useAppNav();
   const [count, setCount] = useState(() => Number(localStorage.getItem("ai-count") || "5"));
 
   // Selected style — persist by ID; fall back to first style
@@ -176,25 +116,6 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
   // Style modal
   const [styleModalOpen, setStyleModalOpen] = useState(false);
   const [editingStyle, setEditingStyle] = useState<WritingStyle | null>(null);
-
-  const currentKey = apiKeys[provider] ?? "";
-  const currentProv = PROVIDERS.find((p) => p.id === provider)!;
-
-  const setKey = useCallback((val: string) => {
-    setApiKeys((prev) => ({ ...prev, [provider]: val }));
-    const storageKey = PROVIDERS.find((p) => p.id === provider)?.storageKey;
-    if (storageKey) {
-      if (val) localStorage.setItem(storageKey, val);
-      else localStorage.removeItem(storageKey);
-    }
-  }, [provider]);
-
-  const handleProviderChange = useCallback((val: string) => {
-    setProvider(val as ProviderId);
-    localStorage.setItem("ai-provider", val);
-    setError(null);
-    setShowKey(false);
-  }, []);
 
   const handleStyleSelect = useCallback((id: string) => {
     setSelectedStyleId(id);
@@ -230,12 +151,12 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
   }, [editingStyle, deleteStyle, selectedStyleId, styles]);
 
   const handleGenerate = useCallback(async () => {
-    if (!currentKey.trim()) { setError("Enter your API key."); return; }
-    if (!selectedStyle)     { setError("Select a writing style."); return; }
+    if (!activeReady)   { setError("Finish setting up your AI provider in Settings → AI."); return; }
+    if (!selectedStyle) { setError("Select a writing style."); return; }
     setError(null);
     setLoading(true);
     try {
-      const posts = await callAI(provider, currentKey.trim(), selectedStyle, count);
+      const posts = await callAI(selectedStyle, count);
       if (posts.length === 0) throw new Error("No posts returned — try again.");
       onGenerate(posts);
     } catch (err) {
@@ -243,59 +164,45 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
     } finally {
       setLoading(false);
     }
-  }, [provider, currentKey, selectedStyle, count, onGenerate]);
+  }, [activeReady, selectedStyle, count, onGenerate]);
 
   const isLocked = disabled || loading;
 
   return (
     <div className="flex flex-col gap-5">
 
-      {/* ── Provider + API key ── */}
-      <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-foreground/70">Provider</label>
-        <Select value={provider} onValueChange={handleProviderChange} disabled={isLocked}>
-          <SelectTrigger className="h-8 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {PROVIDERS.map((p) => (
-              <SelectItem key={p.id} value={p.id} className="text-xs">
-                {p.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
-
-      {/* API key */}
-      <div className="flex flex-col gap-1.5">
-        <label className="text-xs font-medium text-foreground/70">API key</label>
-        <div className="flex gap-1.5">
-          <input
-            type={showKey ? "text" : "password"}
-            value={currentKey}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder={currentProv.keyPlaceholder}
-            disabled={isLocked}
-            className={cn(inputCls, "flex-1 font-mono text-[11px]")}
-          />
-          <button
-            type="button"
-            onClick={() => setShowKey((v) => !v)}
-            disabled={isLocked}
-            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-border bg-background hover:bg-muted transition-colors"
-            aria-label={showKey ? "Hide key" : "Show key"}
-          >
-            {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
-          </button>
+      {/* ── Provider (configured in Settings → AI) ── */}
+      <div
+        className={cn(
+          "flex items-center gap-3 rounded-lg border px-3 py-2.5",
+          activeReady ? "border-border bg-card" : "border-amber-500/40 bg-amber-500/[0.06]",
+        )}
+      >
+        <Sparkles className={cn("h-4 w-4 shrink-0", activeReady ? "text-primary" : "text-amber-600")} />
+        <div className="min-w-0 flex-1">
+          {active ? (
+            activeReady ? (
+              <p className="truncate text-xs">
+                Using <span className="font-medium">{active.label}</span>
+                <span className="text-muted-foreground"> · {active.model}</span>
+              </p>
+            ) : (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                {active.label} isn&apos;t set up yet — add an API key and model to generate posts.
+              </p>
+            )
+          ) : (
+            <p className="text-xs text-muted-foreground">Loading AI settings…</p>
+          )}
         </div>
-        <p className="text-[10px] text-muted-foreground">{currentProv.keyHint} · Stored locally.</p>
-      </div>
+        <button type="button" onClick={() => openSettings("ai")} className="btn-secondary h-7 px-2.5 text-xs">
+          <Settings2 className="h-3.5 w-3.5" />
+          {activeReady ? "Change" : "Set up"}
+        </button>
       </div>
 
       {/* ── Writing style + count + generate ── */}
-      <div className="flex flex-col gap-3 border-t border-border pt-4">
+      <div className="flex flex-col gap-3">
       {/* Writing style + count */}
       <div className="flex items-end gap-3">
       <div className="flex flex-1 flex-col gap-1.5">
@@ -372,11 +279,11 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
       <button
         type="button"
         onClick={!isLocked ? () => void handleGenerate() : undefined}
-        disabled={isLocked || !currentKey.trim() || !selectedStyle}
+        disabled={isLocked || !activeReady || !selectedStyle}
         className={cn(
           "inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2 text-xs font-semibold transition-colors",
           "border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-          isLocked || !currentKey.trim() || !selectedStyle
+          isLocked || !activeReady || !selectedStyle
             ? "cursor-not-allowed border-border bg-muted text-muted-foreground opacity-70"
             : "cursor-pointer border-violet-500/60 bg-violet-500/10 text-violet-700 dark:text-violet-300 hover:bg-violet-500/20",
         )}

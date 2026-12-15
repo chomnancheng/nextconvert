@@ -24,17 +24,15 @@ function makeId(): string {
 /**
  * Build an ImageFile from a native File object (drag-drop or <input>).
  *
- * In Electron, File objects have a non-standard `.path` property with the
- * absolute OS path. Outside Electron (browser) it is undefined — in that case
- * we store an empty string and use the blob URL for everything.
+ * Web File objects carry no absolute OS path (Tauri drops arrive as paths via
+ * `DropZone` instead), so `path` is usually empty here and the blob URL is used.
  */
 function fromFile(file: File): ImageFile {
-  const electronPath = (file as File & { path?: string }).path ?? "";
+  const filePath = (file as File & { path?: string }).path ?? "";
   return {
     id: makeId(),
     name: file.name,
-    path: electronPath,
-    // blob: URL works in both Electron and browser; file:// only in Electron
+    path: filePath,
     previewUrl: URL.createObjectURL(file),
   };
 }
@@ -44,7 +42,7 @@ async function fromPath(absPath: string): Promise<ImageFile> {
   const name = absPath.split(/[\\/]/).pop() ?? absPath;
   let previewUrl: string;
   try {
-    previewUrl = await window.electronAPI.imageToDataUrl(absPath);
+    previewUrl = await window.nativeAPI.imageToDataUrl(absPath);
   } catch {
     // Fallback for environments that cannot use IPC preview loading.
     previewUrl = `file://${encodeURI(absPath)}`;
@@ -75,7 +73,7 @@ export function useImageFiles() {
       for (const f of filtered) {
         const item = fromFile(f);
         // Only accept files that have an absolute path — empty path means
-        // file.path wasn't populated (shouldn't happen in Electron but guard anyway)
+        // file.path wasn't populated (expected for plain web File objects)
         if (!item.path) continue;
         if (!existingPaths.has(item.path)) {
           existingPaths.add(item.path);

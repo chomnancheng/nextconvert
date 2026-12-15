@@ -1,5 +1,6 @@
-import { useRef, useState, useCallback } from "react";
+import { useRef, useState, useCallback, useEffect } from "react";
 import { UploadCloud, FolderOpen, Images } from "lucide-react";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { cn } from "@/lib/utils";
 
 interface DropZoneProps {
@@ -8,145 +9,108 @@ interface DropZoneProps {
   disabled?: boolean;
 }
 
-const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "webp"]);
-
-function isImagePath(p: string): boolean {
-  return IMAGE_EXTS.has(p.split(".").pop()?.toLowerCase() ?? "");
-}
-
-function getPathsFromFiles(fileList: FileList | File[]): string[] {
-  const paths: string[] = [];
-  for (const f of Array.from(fileList)) {
-    const p = window.electronAPI?.getFilePath(f) ?? "";
-    if (p && isImagePath(p)) paths.push(p);
-  }
-  return paths;
-}
-
 export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZoneProps) {
   const [isDraggingOver, setIsDraggingOver] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
-  const folderInputRef = useRef<HTMLInputElement>(null);
-  const dragCounter = useRef(0);
+  const zoneRef = useRef<HTMLDivElement>(null);
+  const latest = useRef({ onPaths, disabled });
+  latest.current = { onPaths, disabled };
 
-  const handleDragEnter = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    if (disabled) return;
-    dragCounter.current++;
-    setIsDraggingOver(true);
-  }, [disabled]);
+  // Tauri intercepts OS file drops (DOM drop events carry no file paths), so listen to the
+  // webview's drag-drop events and hit-test the cursor against this zone. Dropped folders are
+  // expanded to the images inside them by the backend.
+  useEffect(() => {
+    let unlisten: (() => void) | undefined;
+    let disposed = false;
+    const isOverZone = (pos: { x: number; y: number }) => {
+      const el = zoneRef.current;
+      if (!el) return false;
+      const r = el.getBoundingClientRect();
+      const x = pos.x / window.devicePixelRatio;
+      const y = pos.y / window.devicePixelRatio;
+      return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+    };
 
-  const handleDragLeave = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    if (disabled) return;
-    dragCounter.current--;
-    if (dragCounter.current <= 0) {
-      dragCounter.current = 0;
-      setIsDraggingOver(false);
-    }
-  }, [disabled]);
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const p = event.payload;
+        if (latest.current.disabled || p.type === "leave") {
+          setIsDraggingOver(false);
+          return;
+        }
+        const over = isOverZone(p.position);
+        if (p.type === "drop") {
+          setIsDraggingOver(false);
+          if (!over || p.paths.length === 0) return;
+          void window.nativeAPI.expandImagePaths(p.paths).then((paths) => {
+            if (paths.length > 0) latest.current.onPaths(paths);
+          });
+          return;
+        }
+        setIsDraggingOver(over);
+      })
+      .then((fn) => {
+        if (disposed) fn();
+        else unlisten = fn;
+      });
 
-  const handleDragOver = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
   }, []);
-
-  const handleDrop = useCallback((e: React.DragEvent) => {
-    e.preventDefault();
-    dragCounter.current = 0;
-    setIsDraggingOver(false);
-    if (disabled) return;
-    const paths = getPathsFromFiles(e.dataTransfer.files);
-    if (paths.length > 0) onPaths(paths);
-  }, [disabled, onPaths]);
-
-  const handleFileInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const paths = getPathsFromFiles(e.target.files);
-      if (paths.length > 0) onPaths(paths);
-    }
-    e.target.value = "";
-  }, [onPaths]);
-
-  const handleFolderInput = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files && e.target.files.length > 0) {
-      const paths = getPathsFromFiles(e.target.files);
-      if (paths.length > 0) onPaths(paths);
-    }
-    e.target.value = "";
-  }, [onPaths]);
 
   const handleBrowseFiles = useCallback(async () => {
     if (disabled) return;
-    if (window.electronAPI) {
-      const paths = await window.electronAPI.openFiles();
-      if (paths.length > 0) onPaths(paths);
-    } else {
-      fileInputRef.current?.click();
-    }
+    const paths = await window.nativeAPI.openFiles();
+    if (paths.length > 0) onPaths(paths);
   }, [disabled, onPaths]);
 
   const handleBrowseFolder = useCallback(async () => {
     if (disabled) return;
-    if (window.electronAPI) {
-      const paths = await window.electronAPI.openFolder();
-      if (paths.length > 0) onPaths(paths);
-    } else {
-      folderInputRef.current?.click();
-    }
+    const paths = await window.nativeAPI.openFolder();
+    if (paths.length > 0) onPaths(paths);
   }, [disabled, onPaths]);
 
   return (
     <div
-      onDragEnter={handleDragEnter}
-      onDragLeave={handleDragLeave}
-      onDragOver={handleDragOver}
-      onDrop={handleDrop}
+      ref={zoneRef}
       className={cn(
-        "relative flex flex-col items-center justify-center gap-4 rounded-xl border-2 border-dashed",
-        "transition-colors duration-150 select-none min-h-[160px] px-8 py-8",
+        "relative flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed",
+        "transition-all duration-150 select-none px-8",
+        hasFiles ? "min-h-[120px] py-5" : "min-h-[220px] py-8",
         disabled
-          ? "border-border bg-muted/10 opacity-50 pointer-events-none"
+          ? "border-border bg-card/50 opacity-50 pointer-events-none"
           : isDraggingOver
-            ? "border-primary bg-primary/5"
-            : hasFiles
-              ? "border-border bg-muted/20"
-              : "border-border bg-muted/30 hover:border-primary/50 hover:bg-muted/40 cursor-pointer",
+            ? "border-primary bg-primary/[0.06] ring-4 ring-primary/10"
+            : "border-foreground/20 bg-card/60 hover:border-primary/40 hover:bg-card",
       )}
     >
-      <input ref={fileInputRef} type="file" multiple accept=".jpg,.jpeg,.png,.webp"
-        className="hidden" onChange={handleFileInput} />
-      <input ref={folderInputRef} type="file"
-        // @ts-expect-error — non-standard but works in Chromium/Electron
-        webkitdirectory="" multiple className="hidden" onChange={handleFolderInput} />
-
       {isDraggingOver ? (
         <div className="pointer-events-none flex flex-col items-center gap-2">
-          <UploadCloud className="h-10 w-10 text-primary" />
-          <p className="text-sm font-medium text-primary">Drop to add images</p>
+          <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
+            <UploadCloud className="h-6 w-6" />
+          </div>
+          <p className="text-[13px] font-medium text-primary">Drop to add images</p>
         </div>
       ) : (
         <>
-          <UploadCloud className="h-8 w-8 text-muted-foreground/50" />
+          {!hasFiles && (
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/10 text-primary">
+              <UploadCloud className="h-6 w-6" />
+            </div>
+          )}
           <div className="text-center">
-            <p className="text-sm font-medium text-foreground">
-              Drag &amp; drop images or a folder
+            <p className="text-[13px] font-medium text-foreground">
+              {hasFiles ? "Drop more images or a folder" : "Drag & drop images or a folder"}
             </p>
-            <p className="mt-1 text-xs text-muted-foreground">JPG · PNG · WEBP</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">JPG, PNG or WEBP · each image becomes one video</p>
           </div>
-          <div className="flex items-center gap-2.5">
-            <button type="button" onClick={handleBrowseFiles}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border border-border bg-background",
-                "px-3 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted transition-colors",
-              )}>
+          <div className="mt-1 flex items-center gap-2">
+            <button type="button" onClick={handleBrowseFiles} className="btn-secondary">
               <Images className="h-3.5 w-3.5" />
               Browse files
             </button>
-            <button type="button" onClick={handleBrowseFolder}
-              className={cn(
-                "inline-flex items-center gap-1.5 rounded-md border border-border bg-background",
-                "px-3 py-1.5 text-xs font-medium text-foreground shadow-sm hover:bg-muted transition-colors",
-              )}>
+            <button type="button" onClick={handleBrowseFolder} className="btn-secondary">
               <FolderOpen className="h-3.5 w-3.5" />
               Browse folder
             </button>
