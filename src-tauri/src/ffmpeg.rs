@@ -249,9 +249,28 @@ fn resolve_output_path(
 }
 
 /// VideoToolbox (macOS) encoder args — no -crf, no -preset.
+///
+/// Constant quality (`-q:v`) is only supported on Apple Silicon; Intel Macs fail with
+/// "qscale not available for encoder" and write a 0-byte file, so they get a bitrate instead.
 fn videotoolbox_args(crf: i64) -> Vec<String> {
-    let qv = (100.0 - (crf as f64 / 51.0) * 50.0).round() as i64;
-    vec!["-c:v".into(), "h264_videotoolbox".into(), "-q:v".into(), qv.clamp(30, 100).to_string()]
+    videotoolbox_args_for(crf, cfg!(target_arch = "aarch64"))
+}
+
+fn videotoolbox_args_for(crf: i64, constant_quality: bool) -> Vec<String> {
+    let mut args = vec!["-c:v".to_string(), "h264_videotoolbox".to_string()];
+    if constant_quality {
+        let qv = (100.0 - (crf as f64 / 51.0) * 50.0).round() as i64;
+        args.extend(["-q:v".to_string(), qv.clamp(30, 100).to_string()]);
+    } else {
+        args.extend(["-b:v".to_string(), format!("{}k", videotoolbox_bitrate_kbps(crf))]);
+    }
+    args
+}
+
+/// CRF 35 (small) … 18 (sharp) → 1.5 … 6 Mbit/s for a 1080×1920 reel.
+fn videotoolbox_bitrate_kbps(crf: i64) -> i64 {
+    let t = ((35 - crf.clamp(18, 35)) as f64) / 17.0;
+    (1500.0 + t * 4500.0).round() as i64
 }
 
 /// Codec + quality args per encoder. `-crf`/`-preset fast` are libx264-only.
@@ -521,6 +540,8 @@ pub async fn convert(
     let run = run_ffmpeg(job_id, &args, duration, on_progress).await;
 
     if run.code != 0 {
+        // Don't leave a broken / 0-byte MP4 behind.
+        let _ = std::fs::remove_file(&output_path);
         if run.cancelled {
             return ConvertResult::err("Conversion canceled by user.");
         }
@@ -813,6 +834,16 @@ mod tests {
         assert_eq!(quality_to_crf(0.0), 35);
         assert_eq!(quality_to_crf(100.0), 18);
         assert_eq!(quality_to_crf(80.0), 21);
+    }
+
+    #[test]
+    fn videotoolbox_quality_mode() {
+        // Apple Silicon: constant quality.
+        assert_eq!(videotoolbox_args_for(21, true), ["-c:v", "h264_videotoolbox", "-q:v", "79"]);
+        // Intel Macs reject -q:v, so they get a bitrate.
+        assert_eq!(videotoolbox_args_for(21, false), ["-c:v", "h264_videotoolbox", "-b:v", "5206k"]);
+        assert_eq!(videotoolbox_bitrate_kbps(35), 1500);
+        assert_eq!(videotoolbox_bitrate_kbps(18), 6000);
     }
 
     #[test]

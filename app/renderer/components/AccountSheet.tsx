@@ -12,9 +12,28 @@ import {
 } from "@/renderer/components/ui/sheet";
 import type { Template } from "@/renderer/features/paragraph-tab/types";
 import VideoSettingsFields from "@/renderer/components/VideoSettingsFields";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from "@/renderer/components/ui/select";
+import { useLayoutTemplates, layoutGroup } from "@/renderer/features/paragraph-tab/hooks/useLayoutTemplates";
+import AccountLayoutPreview from "@/renderer/features/paragraph-tab/components/AccountLayoutPreview";
 import { DEFAULT_VIDEO_SETTINGS, qrLinkMissing } from "@/renderer/lib/videoSettings";
 
 export type AccountInput = Omit<Template, "id" | "createdAt" | "postDate">;
+
+const NO_LAYOUT = "__none";
+const LAYOUT_GROUPS = [
+  { id: "social", title: "Social posts" },
+  { id: "style", title: "Styles" },
+  { id: "custom", title: "Your layouts" },
+] as const;
 
 
 interface FormState {
@@ -22,6 +41,7 @@ interface FormState {
   profileImage: string;
   readMoreText: string;
   outputDir: string;
+  layoutId: string;
   video: VideoProfileSettings;
 }
 
@@ -30,6 +50,7 @@ const EMPTY: FormState = {
   profileImage: "",
   readMoreText: "Link read more at comment",
   outputDir: "",
+  layoutId: "",
   video: DEFAULT_VIDEO_SETTINGS,
 };
 
@@ -52,6 +73,7 @@ export default function AccountSheet({
 }) {
   const [form, setForm] = useState<FormState>(EMPTY);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const { templates: layouts } = useLayoutTemplates();
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +85,7 @@ export default function AccountSheet({
             profileImage: account.profileImage,
             readMoreText: account.readMoreText,
             outputDir: account.outputDir ?? "",
+            layoutId: account.layoutId ?? "",
             video: { ...DEFAULT_VIDEO_SETTINGS, ...account.video },
           }
         : EMPTY,
@@ -90,6 +113,7 @@ export default function AccountSheet({
       profileImage: form.profileImage,
       readMoreText: form.readMoreText,
       outputDir: form.outputDir.trim(),
+      layoutId: layouts.some((l) => l.id === form.layoutId) ? form.layoutId : undefined,
       video: form.video,
     });
   };
@@ -129,6 +153,48 @@ export default function AccountSheet({
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="acc-cta">Call to action</Label>
               <Input id="acc-cta" value={form.readMoreText} onChange={(e) => set("readMoreText", e.target.value)} placeholder="e.g. Link read more at comment" />
+            </div>
+
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="acc-layout">Layout</Label>
+              <Select
+                value={layouts.some((l) => l.id === form.layoutId) ? form.layoutId : NO_LAYOUT}
+                onValueChange={(v) => set("layoutId", v === NO_LAYOUT ? "" : v)}
+              >
+                <SelectTrigger id="acc-layout" className="h-9 text-[13px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_LAYOUT} className="text-[13px]">No fixed layout</SelectItem>
+                  {LAYOUT_GROUPS.map((g) => {
+                    const items = layouts.filter((l) => layoutGroup(l) === g.id);
+                    if (items.length === 0) return null;
+                    return (
+                      <SelectGroup key={g.id}>
+                        <SelectSeparator />
+                        <SelectLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">{g.title}</SelectLabel>
+                        {items.map((l) => (
+                          <SelectItem key={l.id} value={l.id} className="text-[13px]">{l.name}</SelectItem>
+                        ))}
+                      </SelectGroup>
+                    );
+                  })}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Picked automatically on AI Reels and By Paragraph when you select this account.
+              </p>
+              {(() => {
+                const layout = layouts.find((l) => l.id === form.layoutId);
+                return layout ? (
+                  <div className="mt-1 h-[256px] w-[144px] overflow-hidden rounded-lg border border-border">
+                    <AccountLayoutPreview
+                      layout={layout}
+                      account={{ profileName: form.profileName || "Account name", profileImage: form.profileImage, readMoreText: form.readMoreText }}
+                    />
+                  </div>
+                ) : null;
+              })()}
             </div>
 
             <div className="flex flex-col gap-1.5">

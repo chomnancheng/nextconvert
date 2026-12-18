@@ -1,5 +1,6 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import type { LayoutTemplate } from "../types";
+import { BUILTIN_LAYOUTS, FACEBOOK_POSTS_HTML } from "../layouts/builtinLayouts";
 
 const STORAGE_KEY = "layout-templates";
 
@@ -7,7 +8,8 @@ const STORAGE_KEY = "layout-templates";
 // Fills whatever export size Settings uses (e.g. 720×1280 or 1080×1920).
 // container-type + cqw scales type to frame width; inline styles for capture.
 // {{field}} tokens are replaced at render time.
-export const FACEBOOK_POSTS_HTML = `<div style="container-type:inline-size;width:100%;height:100%;min-height:100%;box-sizing:border-box;background:linear-gradient(180deg,#E9EBEE,#D8DADF);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;padding:clamp(14px,3.5cqw,56px) clamp(12px,2.8cqw,44px) clamp(12px,2.5cqw,48px);gap:clamp(10px,1.5cqw,24px);overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;">
+/** v9 — upgraded to v10 (layouts/builtinLayouts.ts) only when the saved copy is unmodified. */
+const FACEBOOK_POSTS_HTML_V9 = `<div style="container-type:inline-size;width:100%;height:100%;min-height:100%;box-sizing:border-box;background:linear-gradient(180deg,#E9EBEE,#D8DADF);font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;display:flex;flex-direction:column;padding:clamp(14px,3.5cqw,56px) clamp(12px,2.8cqw,44px) clamp(12px,2.5cqw,48px);gap:clamp(10px,1.5cqw,24px);overflow:hidden;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;">
   <div style="flex:1;min-height:0;display:flex;flex-direction:column;gap:clamp(10px,1.5cqw,24px);">
 
     <div style="flex:1;min-height:0;display:flex;flex-direction:column;background:rgb(255,255,255);border-radius:14px;box-shadow:0 8px 30px rgba(0,0,0,0.18);padding:clamp(16px,3.8cqw,44px) clamp(18px,4.5cqw,56px);box-sizing:border-box;overflow:hidden;">
@@ -45,6 +47,84 @@ export const FACEBOOK_POSTS_HTML = `<div style="container-type:inline-size;width
 
   </div>
 </div>`;
+
+// ── Built-in layouts (Story Card, Highlight, Midnight, …) ────────────────────
+export { STORY_CARD_ID, STORY_CARD_HTML, FACEBOOK_POSTS_HTML } from "../layouts/builtinLayouts";
+
+/** Small stable string hash (djb2) — only used to detect edits to a built-in's HTML. */
+function hashHtml(html: string): string {
+  let h = 5381;
+  for (let i = 0; i < html.length; i++) h = ((h << 5) + h + html.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+const BUILTIN_BY_ID = new Map(BUILTIN_LAYOUTS.map((b) => [b.id, b]));
+
+/** Brings an unedited saved copy of a built-in up to the current built-in HTML (design vars are kept). */
+function upgradeBuiltin(t: LayoutTemplate): LayoutTemplate {
+  const builtin = BUILTIN_BY_ID.get(t.id);
+  if (!builtin) return t;
+  const currentHash = hashHtml(builtin.html);
+  if (t.html === builtin.html) return t.builtinHtmlHash === currentHash ? t : { ...t, builtinHtmlHash: currentHash };
+  const unedited = t.builtinHtmlHash === undefined || hashHtml(t.html) === t.builtinHtmlHash;
+  return unedited ? { ...t, html: builtin.html, builtinHtmlHash: currentHash } : t;
+}
+
+/** Social look-alikes first (Facebook, then the order in BUILTIN_LAYOUTS), then styles, then the user's own. */
+export function layoutGroup(t: Pick<LayoutTemplate, "id" | "name">): "social" | "style" | "custom" {
+  if (isFacebookPosts(t)) return "social";
+  return BUILTIN_BY_ID.get(t.id)?.group ?? "custom";
+}
+
+export function sortLayouts(templates: LayoutTemplate[]): LayoutTemplate[] {
+  const rank = (t: LayoutTemplate) => {
+    const group = layoutGroup(t);
+    const i = BUILTIN_LAYOUTS.findIndex((b) => b.id === t.id);
+    if (group === "social") return i === -1 ? 0 : 1 + i;
+    if (group === "style") return 1 + i;
+    return 1000;
+  };
+  return templates
+    .map((t, index) => ({ t, index }))
+    .sort((a, b) => rank(a.t) - rank(b.t) || a.index - b.index)
+    .map(({ t }) => t);
+}
+
+/** Facebook Posts predates fixed built-in ids; new installs get this id. */
+const FACEBOOK_POSTS_ID = "builtin-facebook-posts";
+
+/** Built-ins are always part of the app: any that are missing (new install, older data) are added back. */
+function withBuiltins(templates: LayoutTemplate[]): LayoutTemplate[] {
+  const now = new Date().toISOString();
+  const add: LayoutTemplate[] = [];
+  if (!templates.some(isFacebookPosts)) {
+    add.push({ id: FACEBOOK_POSTS_ID, name: "Facebook Posts", html: FACEBOOK_POSTS_HTML, createdAt: now });
+  }
+  for (const b of BUILTIN_LAYOUTS) {
+    if (!templates.some((t) => t.id === b.id)) {
+      add.push({ id: b.id, name: b.name, html: b.html, builtinHtmlHash: hashHtml(b.html), createdAt: now });
+    }
+  }
+  if (add.length === 0) return templates;
+  const next = [...templates, ...add];
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+  return next;
+}
+
+function isFacebookPosts(t: Pick<LayoutTemplate, "id" | "name">): boolean {
+  return t.id === FACEBOOK_POSTS_ID || (t.name === "Facebook Posts" && !BUILTIN_BY_ID.has(t.id));
+}
+
+/** Built-in layouts can be edited and reset, but not deleted. */
+export function isBuiltinLayout(t: Pick<LayoutTemplate, "id" | "name">): boolean {
+  return BUILTIN_BY_ID.has(t.id) || isFacebookPosts(t);
+}
+
+/** The original HTML of a built-in layout (null for the user's own layouts). */
+export function builtinOriginalHtml(t: Pick<LayoutTemplate, "id" | "name">): string | null {
+  if (isFacebookPosts(t)) return FACEBOOK_POSTS_HTML;
+  return BUILTIN_BY_ID.get(t.id)?.html ?? null;
+}
 
 function makeId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
@@ -100,29 +180,38 @@ function loadFromStorage(): LayoutTemplate[] {
         ) {
           html = FACEBOOK_POSTS_HTML;
         }
-        return html !== t.html ? { ...t, html } : t;
+        // v9→v10: centered card, drawn icons, CTA button, design vars (unmodified copies only)
+        if (html === FACEBOOK_POSTS_HTML_V9) {
+          html = FACEBOOK_POSTS_HTML;
+        }
+        // Built-ins (incl. Story Card v1) are upgraded by upgradeBuiltin, which leaves edited copies alone.
+        return upgradeBuiltin(html !== t.html ? { ...t, html } : t);
       });
-      const changed = migrated.some((t, i) => t.html !== parsed[i].html);
+      const changed = migrated.some((t, i) => t !== parsed[i]);
       if (changed) localStorage.setItem(STORAGE_KEY, JSON.stringify(migrated));
-      return migrated;
+      return withBuiltins(migrated);
     }
   } catch { /* ignore */ }
-  const seed: LayoutTemplate = {
-    id: makeId(),
-    name: "Facebook Posts",
-    html: FACEBOOK_POSTS_HTML,
-    createdAt: new Date().toISOString(),
-  };
-  localStorage.setItem(STORAGE_KEY, JSON.stringify([seed]));
-  return [seed];
+  return withBuiltins([]);
 }
+
+/** Fired after layouts are saved so every mounted `useLayoutTemplates` (tabs, Layouts page) reloads. */
+const LAYOUTS_CHANGED = "layouts:changed";
 
 function persist(templates: LayoutTemplate[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(templates));
+  // After the current state update, so the dispatching hook isn't re-rendered mid-update.
+  queueMicrotask(() => window.dispatchEvent(new Event(LAYOUTS_CHANGED)));
 }
 
 export function useLayoutTemplates() {
   const [templates, setTemplates] = useState<LayoutTemplate[]>(() => loadFromStorage());
+
+  useEffect(() => {
+    const reload = () => setTemplates(loadFromStorage());
+    window.addEventListener(LAYOUTS_CHANGED, reload);
+    return () => window.removeEventListener(LAYOUTS_CHANGED, reload);
+  }, []);
 
   const createTemplate = useCallback((data: Omit<LayoutTemplate, "id" | "createdAt">) => {
     const created: LayoutTemplate = { ...data, id: makeId(), createdAt: new Date().toISOString() };
@@ -144,11 +233,26 @@ export function useLayoutTemplates() {
 
   const deleteTemplate = useCallback((id: string) => {
     setTemplates((prev) => {
-      const next = prev.filter((t) => t.id !== id);
+      const next = prev.filter((t) => t.id !== id || isBuiltinLayout(t));
       persist(next);
       return next;
     });
   }, []);
 
-  return { templates, createTemplate, updateTemplate, deleteTemplate };
+  /** Built-ins only: back to the original design (HTML, design settings, counts). */
+  const resetTemplate = useCallback((id: string) => {
+    setTemplates((prev) => {
+      const next = prev.map((t) => {
+        const html = builtinOriginalHtml(t);
+        if (t.id !== id || html === null) return t;
+        return { id: t.id, name: t.name, html, builtinHtmlHash: hashHtml(html), createdAt: t.createdAt };
+      });
+      persist(next);
+      return next;
+    });
+  }, []);
+
+  const sorted = useMemo(() => sortLayouts(templates), [templates]);
+
+  return { templates: sorted, createTemplate, updateTemplate, deleteTemplate, resetTemplate };
 }

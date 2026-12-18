@@ -332,3 +332,6 @@ export function useSettings() {
     reset,
   };
 }
+
+/** Everything `useSettings()` returns — shared by tabs so their settings panels stay in sync. */
+export type SettingsApi = ReturnType<typeof useSettings>;

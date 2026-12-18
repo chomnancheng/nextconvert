@@ -18,7 +18,23 @@ import { useAppNav } from "@/renderer/lib/appNav";
 interface AIGeneratePanelProps {
   onGenerate: (posts: string[]) => void;
   disabled?: boolean;
+  /** Show a "Topic" field; its text steers every generated post. */
+  withTopic?: boolean;
+  /** Show a post-length picker that overrides the writing style's word count. */
+  withLength?: boolean;
 }
+
+export const POST_LENGTHS = [
+  { id: "short", label: "Short", words: 60 },
+  { id: "medium", label: "Medium", words: 100 },
+  { id: "long", label: "Long", words: 140 },
+  { id: "xl", label: "Very long", words: 180 },
+] as const;
+type PostLengthId = (typeof POST_LENGTHS)[number]["id"];
+const DEFAULT_POST_LENGTH: PostLengthId = "long";
+
+/** Words per request; bigger batches risk the provider's output limit cutting the last post off. */
+const WORDS_PER_REQUEST = 1600;
 
 const SYSTEM_PROMPT =
   "You are a viral Facebook post writer. Write exactly the requested number of posts. " +
@@ -71,13 +87,32 @@ function enforceWordLimit(html: string, maxWords: number): string {
   return template.innerHTML.trim();
 }
 
-/** Generates posts with the provider configured in Settings → AI (request runs in the backend). */
-async function callAI(style: WritingStyle, count: number): Promise<string[]> {
-  const wordLimit = Math.max(1, Math.floor(style.wordCount));
-  const userPrompt = style.prompt
+/** One request for `count` posts with the provider configured in Settings → AI (runs in the backend). */
+async function requestPosts(
+  style: WritingStyle,
+  count: number,
+  topic: string,
+  targetWords: number | null,
+): Promise<string[]> {
+  const wordLimit = Math.max(1, Math.floor(targetWords ?? style.wordCount));
+  const topicLine = topic.trim()
+    ? `\n\nTopic: ${topic.trim()}\nEvery post must be about this topic, and each post must take a different angle on it.`
+    : "";
+  let stylePrompt = style.prompt;
+  let lengthLine = `\n\nHard limit: each post must be ${wordLimit} words or fewer. Do not exceed this word count.`;
+  if (targetWords) {
+    // The chosen length wins over a style's fixed sentence count ("4-6 sentences").
+    stylePrompt = stylePrompt.replace(/\b\d+\s*[-–]\s*\d+\s+sentences\b/gi, "as many sentences as the story needs");
+    const min = Math.round(wordLimit * 0.8);
+    lengthLine =
+      `\n\nLength: every post must be between ${min} and ${wordLimit} words. ` +
+      `Write a full, detailed story with vivid specifics, building tension through the middle — never shorter than ${min} words, never longer than ${wordLimit}.`;
+  }
+  const userPrompt = stylePrompt
     .replace(/\{count\}/g, String(count))
     .replace(/\{wordCount\}/g, String(wordLimit)) +
-    `\n\nHard limit: each post must be ${wordLimit} words or fewer. Do not exceed this word count.`;
+    topicLine +
+    lengthLine;
 
   const content = await window.nativeAPI.aiChat([
     { role: "system", content: SYSTEM_PROMPT },
@@ -91,13 +126,39 @@ async function callAI(style: WritingStyle, count: number): Promise<string[]> {
     .filter((p) => isQueueablePost(p));
 }
 
+/** Splits long requests into parallel batches so no single reply gets cut off. */
+async function callAI(
+  style: WritingStyle,
+  count: number,
+  topic = "",
+  targetWords: number | null = null,
+): Promise<string[]> {
+  const words = targetWords ?? style.wordCount;
+  const perBatch = Math.max(1, Math.floor(WORDS_PER_REQUEST / Math.max(1, words)));
+  const sizes: number[] = [];
+  for (let left = count; left > 0; left -= perBatch) sizes.push(Math.min(perBatch, left));
+  const batches = await Promise.all(sizes.map((n) => requestPosts(style, n, topic, targetWords)));
+  return batches.flat().slice(0, count);
+}
+
 // ── Component ─────────────────────────────────────────────────────────────
 
 const inputCls =
   "flex h-8 w-full rounded-md border border-border bg-background px-3 text-xs " +
   "text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
 
-export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePanelProps) {
+export default function AIGeneratePanel({
+  onGenerate,
+  disabled,
+  withTopic = false,
+  withLength = false,
+}: AIGeneratePanelProps) {
+  const [lengthId, setLengthId] = useState<PostLengthId>(() => {
+    const saved = localStorage.getItem("ai-reels-length");
+    return POST_LENGTHS.some((l) => l.id === saved) ? (saved as PostLengthId) : DEFAULT_POST_LENGTH;
+  });
+  const targetWords = withLength ? POST_LENGTHS.find((l) => l.id === lengthId)!.words : null;
+  const [topic, setTopic] = useState(() => (withTopic ? localStorage.getItem("ai-reels-topic") ?? "" : ""));
   const { styles, createStyle, updateStyle, deleteStyle } = useWritingStyles();
 
   const { active, activeReady } = useAiSettings();
@@ -156,7 +217,7 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
     setError(null);
     setLoading(true);
     try {
-      const posts = await callAI(selectedStyle, count);
+      const posts = await callAI(selectedStyle, count, withTopic ? topic : "", targetWords);
       if (posts.length === 0) throw new Error("No posts returned — try again.");
       onGenerate(posts);
     } catch (err) {
@@ -164,7 +225,7 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
     } finally {
       setLoading(false);
     }
-  }, [activeReady, selectedStyle, count, onGenerate]);
+  }, [activeReady, selectedStyle, count, onGenerate, withTopic, topic, targetWords]);
 
   const isLocked = disabled || loading;
 
@@ -203,6 +264,25 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
 
       {/* ── Writing style + count + generate ── */}
       <div className="flex flex-col gap-3">
+      {withTopic && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="ai-topic" className="text-xs font-medium text-foreground/70">
+            Topic <span className="font-normal text-muted-foreground">(optional)</span>
+          </label>
+          <textarea
+            id="ai-topic"
+            value={topic}
+            onChange={(e) => {
+              setTopic(e.target.value);
+              localStorage.setItem("ai-reels-topic", e.target.value);
+            }}
+            placeholder="e.g. Morning habits that change your life"
+            rows={2}
+            disabled={isLocked}
+            className="w-full resize-y rounded-md border border-border bg-background px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50"
+          />
+        </div>
+      )}
       {/* Writing style + count */}
       <div className="flex items-end gap-3">
       <div className="flex flex-1 flex-col gap-1.5">
@@ -268,11 +348,40 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
       </div>
       </div>
 
-      {/* Word count readout */}
-      {selectedStyle && (
-        <p className="text-[10px] text-muted-foreground">
-          Max {selectedStyle.wordCount} words per post
-        </p>
+      {/* Post length */}
+      {withLength ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-xs font-medium text-foreground/70">Post length</label>
+          <div className="inline-flex self-start rounded-lg border border-border bg-muted/50 p-0.5" role="group" aria-label="Post length">
+            {POST_LENGTHS.map((l) => (
+              <button
+                key={l.id}
+                type="button"
+                disabled={isLocked}
+                aria-pressed={lengthId === l.id}
+                onClick={() => {
+                  setLengthId(l.id);
+                  localStorage.setItem("ai-reels-length", l.id);
+                }}
+                className={cn(
+                  "rounded-md px-3 py-1 text-xs font-medium transition-colors",
+                  lengthId === l.id ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {l.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-[10px] text-muted-foreground">
+            About {Math.round(targetWords! * 0.8)}–{targetWords} words per post · long posts shrink to fit the layout
+          </p>
+        </div>
+      ) : (
+        selectedStyle && (
+          <p className="text-[10px] text-muted-foreground">
+            Max {selectedStyle.wordCount} words per post
+          </p>
+        )
       )}
 
       {/* Generate button */}
@@ -291,7 +400,7 @@ export default function AIGeneratePanel({ onGenerate, disabled }: AIGeneratePane
         {loading
           ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
           : <Sparkles className="h-3.5 w-3.5" />}
-        {loading ? "Generating…" : "Generate Posts"}
+        {loading ? "Generating…" : withTopic ? "Generate Scripts" : "Generate Posts"}
       </button>
 
       {/* Error */}

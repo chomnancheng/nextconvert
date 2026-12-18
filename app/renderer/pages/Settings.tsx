@@ -50,6 +50,8 @@ interface SettingsPanelProps {
   onResetDefaults: () => void;
   encoderOptions: EncoderOption[];
   disabled?: boolean;
+  /** Hide the video length slider (AI Reels sets length on its own). */
+  hideDuration?: boolean;
 }
 
 // ---------------------------------------------------------------------------
@@ -166,6 +168,7 @@ export default function SettingsPanel({
   onResetDefaults,
   encoderOptions,
   disabled = false,
+  hideDuration = false,
 }: SettingsPanelProps) {
   const { watermark, music, videoBg, metadata } = settings;
 
@@ -407,6 +410,7 @@ export default function SettingsPanel({
             </p>
           </Field>
 
+          {!hideDuration && (
           <Field label={`Video length — ${settings.duration}s`} htmlFor="s-duration">
             <Slider
               id="s-duration"
@@ -422,6 +426,7 @@ export default function SettingsPanel({
               {settings.duration}s · auto-distributed across images
             </p>
           </Field>
+          )}
 
           <Field label={`Quality — ${settings.quality}`} htmlFor="s-quality">
             <Slider
