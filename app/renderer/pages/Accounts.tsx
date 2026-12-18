@@ -14,6 +14,8 @@ import { Input } from "@/renderer/components/ui/input";
 import { ScrollArea } from "@/renderer/components/ui/scroll-area";
 import AccountSheet from "@/renderer/components/AccountSheet";
 import { useTemplates } from "@/renderer/features/paragraph-tab/hooks/useTemplates";
+import { useLayoutTemplates } from "@/renderer/features/paragraph-tab/hooks/useLayoutTemplates";
+import AccountLayoutPreview from "@/renderer/features/paragraph-tab/components/AccountLayoutPreview";
 import type { Template } from "@/renderer/features/paragraph-tab/types";
 
 function Avatar({ path }: { path: string }) {
@@ -43,6 +45,7 @@ export default function Accounts() {
   const [pendingDelete, setPendingDelete] = useState<string | null>(null);
   const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
   const [filter, setFilter] = useState("");
+  const { templates: layouts } = useLayoutTemplates();
 
   const openNew = () => { setEditing(null); setSheetOpen(true); };
   const openEdit = (t: Template) => { setEditing(t); setSheetOpen(true); };
@@ -60,6 +63,23 @@ export default function Accounts() {
             <span className="truncate font-medium">{row.original.profileName || row.original.name}</span>
           </div>
         ),
+      },
+      {
+        id: "layout",
+        header: "Layout",
+        accessorFn: (t) => layouts.find((l) => l.id === t.layoutId)?.name ?? "",
+        cell: ({ row }) => {
+          const layout = layouts.find((l) => l.id === row.original.layoutId);
+          if (!layout) return <span className="text-muted-foreground">Any</span>;
+          return (
+            <div className="flex items-center gap-2.5">
+              <div className="h-[72px] w-[41px] shrink-0 overflow-hidden rounded-md border border-border">
+                <AccountLayoutPreview layout={layout} account={row.original} />
+              </div>
+              <span className="truncate">{layout.name}</span>
+            </div>
+          );
+        },
       },
       {
         id: "outputDir",
@@ -117,7 +137,7 @@ export default function Accounts() {
         },
       },
     ],
-    [pendingDelete, deleteTemplate],
+    [pendingDelete, deleteTemplate, layouts],
   );
 
   const table = useReactTable({
@@ -141,7 +161,7 @@ export default function Accounts() {
           <div>
             <h1 className="text-[20px] font-semibold tracking-tight">Accounts</h1>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Pages and profiles you convert for. Each sets the name, photo and output folder used in Reel Stories.
+              Pages and profiles you convert for. Each sets the name, photo, layout and output folder used in Reel Stories and AI Reels.
             </p>
           </div>
           <button

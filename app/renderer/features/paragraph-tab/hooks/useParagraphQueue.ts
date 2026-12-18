@@ -38,6 +38,10 @@ export function useParagraphQueue() {
     });
   }, []);
 
+  const updateItem = useCallback((id: string, text: string) => {
+    setItems((prev) => prev.map((item) => (item.id === id ? { ...item, text } : item)));
+  }, []);
+
   const removeItem = useCallback((id: string) => {
     setItems((prev) => prev.filter((item) => item.id !== id));
   }, []);
@@ -47,5 +51,5 @@ export function useParagraphQueue() {
     setRawText("");
   }, []);
 
-  return { items, rawText, setRawText, importText, appendItems, removeItem, clearAll };
+  return { items, rawText, setRawText, importText, appendItems, updateItem, removeItem, clearAll };
 }

@@ -7,7 +7,7 @@ import SettingsPanel from "@/renderer/pages/Settings";
 import { ScrollArea } from "@/renderer/components/ui/scroll-area";
 import { useImageFiles } from "@/renderer/hooks/useImageFiles";
 import { useConvert } from "@/renderer/hooks/useConvert";
-import { useSettings } from "@/renderer/hooks/useSettings";
+import type { SettingsApi } from "@/renderer/hooks/useSettings";
 import ParagraphTab from "@/renderer/features/paragraph-tab/ParagraphTab";
 import { useTemplates } from "@/renderer/features/paragraph-tab/hooks/useTemplates";
 import TemplateFormModal from "@/renderer/features/paragraph-tab/components/TemplateFormModal";
@@ -23,7 +23,13 @@ import { FolderOpen, Images, Pencil, Plus, Type } from "lucide-react";
 
 export type ReelStoryMode = "images" | "paragraph";
 
-export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean }) {
+export default function ImageToReels({
+  isAdmin = false,
+  settingsApi,
+}: {
+  isAdmin?: boolean;
+  settingsApi: SettingsApi;
+}) {
   const { files, addPaths, removeFile, clearFiles } = useImageFiles();
   const { status, fileProgress, outputPaths, errorMessage, run, reset, stop } = useConvert();
   const {
@@ -42,7 +48,7 @@ export default function ImageToReels({ isAdmin = false }: { isAdmin?: boolean })
     setPhotoFit,
     setConcurrentJobs,
     reset: resetSettings,
-  } = useSettings();
+  } = settingsApi;
 
   const [workMode, setWorkMode] = useState<ReelStoryMode>("images");
 

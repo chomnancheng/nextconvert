@@ -1,7 +1,7 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/renderer/components/ui/tabs";
 import AuthBar from "@/renderer/components/AuthBar";
 import DeviceGate from "@/renderer/components/DeviceGate";
-import { Clapperboard, Film, Loader2, Settings2, ShieldAlert, Users } from "lucide-react";
+import { Clapperboard, Film, LayoutTemplate, Loader2, Settings2, ShieldAlert, Sparkles, Users } from "lucide-react";
 import AuthScreen from "@/renderer/components/AuthScreen";
 import { authEnabled, neon } from "@/renderer/lib/neon";
 import TitleBar from "@/renderer/components/TitleBar";
@@ -10,6 +10,9 @@ import AppSettings from "@/renderer/pages/AppSettings";
 import Profile from "@/renderer/pages/Profile";
 import Accounts from "@/renderer/pages/Accounts";
 import Videos from "@/renderer/pages/Videos";
+import AiReels from "@/renderer/pages/AiReels";
+import Layouts from "@/renderer/pages/Layouts";
+import { useSettings } from "@/renderer/hooks/useSettings";
 import { AppNavContext, type AppNav, type AppPage } from "@/renderer/lib/appNav";
 import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
@@ -48,6 +51,29 @@ function AuthedMain({ mainInner }: { mainInner: (isAdmin?: boolean) => React.Rea
     <DeviceGate userId={user.id}>
       {(isAdmin) => <main className="flex flex-1 flex-col overflow-hidden">{mainInner(isAdmin)}</main>}
     </DeviceGate>
+  );
+}
+
+/** Tabs that encode with the shared Settings panel; one `useSettings` so both panels stay in sync. */
+function WorkspaceTabs({ isAdmin }: { isAdmin: boolean }) {
+  const settingsApi = useSettings();
+  return (
+    <>
+      {/* forceMount keeps queued files / progress alive while visiting Settings. */}
+      <TabsContent
+        value="reel-stories"
+        forceMount
+        className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden"
+      >
+        <ImageToReels isAdmin={isAdmin} settingsApi={settingsApi} />
+      </TabsContent>
+      <TabsContent value="ai-reels" forceMount className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <AiReels settingsApi={settingsApi} />
+      </TabsContent>
+      <TabsContent value="layouts" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <Layouts settingsApi={settingsApi} />
+      </TabsContent>
+    </>
   );
 }
 
@@ -118,14 +144,7 @@ export default function Layout() {
 
   const mainInner = (isAdmin = false) => (
     <>
-      {/* forceMount keeps queued files / progress alive while visiting Settings. */}
-      <TabsContent
-        value="reel-stories"
-        forceMount
-        className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden"
-      >
-        <ImageToReels isAdmin={isAdmin} />
-      </TabsContent>
+      <WorkspaceTabs isAdmin={isAdmin} />
       <TabsContent value="videos" forceMount className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
         <Videos />
       </TabsContent>
@@ -151,6 +170,13 @@ export default function Layout() {
         Reel Stories
       </TabsTrigger>
       <TabsTrigger
+        value="ai-reels"
+        className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
+      >
+        <Sparkles className="h-3.5 w-3.5" />
+        AI Reels
+      </TabsTrigger>
+      <TabsTrigger
         value="videos"
         className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
       >
@@ -171,6 +197,16 @@ export default function Layout() {
         center={<div className="ml-3 border-l border-border pl-3">{navTabs}</div>}
         right={
           <>
+            <button
+              type="button"
+              title="Layouts"
+              aria-pressed={page === "layouts"}
+              onClick={() => setPage(page === "layouts" ? "reel-stories" : "layouts")}
+              className={cn("btn-ghost btn-icon h-7 w-7", page === "layouts" && "bg-accent text-foreground")}
+            >
+              <LayoutTemplate className="h-4 w-4" />
+              <span className="sr-only">Layouts</span>
+            </button>
             <button
               type="button"
               title="Accounts"

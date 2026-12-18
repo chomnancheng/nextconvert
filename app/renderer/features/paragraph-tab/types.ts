@@ -10,6 +10,8 @@ export interface Template {
   outputDir?: string;
   /** Videos tab defaults applied when this profile is selected. */
   video?: VideoProfileSettings;
+  /** Layout (LayoutTemplate id) picked automatically on AI Reels / By Paragraph when this account is selected. */
+  layoutId?: string;
   createdAt: string;
 }
 
@@ -33,6 +35,10 @@ export interface LayoutTemplate {
   name: string;
   html: string;
   countRanges?: CountRanges;
+  /** Design-setting overrides for `var(--name, default)` in the HTML (see utils/templateVars.ts). */
+  vars?: Record<string, string>;
+  /** Built-ins: hash of the built-in HTML last written, to tell an unedited copy (safe to upgrade) from an edited one. */
+  builtinHtmlHash?: string;
   createdAt: string;
 }
 

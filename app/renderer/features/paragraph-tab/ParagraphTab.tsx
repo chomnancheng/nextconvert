@@ -1,4 +1,4 @@
-import { useState, useMemo, useCallback, useEffect } from "react";
+import { useState, useMemo, useCallback, useEffect, useRef } from "react";
 import { fileManagerName } from "@/renderer/lib/platform";
 import {
   Loader2,
@@ -14,7 +14,9 @@ import { ScrollArea } from "@/renderer/components/ui/scroll-area";
 import {
   Select,
   SelectContent,
+  SelectGroup,
   SelectItem,
+  SelectLabel,
   SelectTrigger,
   SelectValue,
 } from "@/renderer/components/ui/select";
@@ -23,11 +25,13 @@ import type { Settings, SizePreset } from "@/renderer/hooks/useSettings";
 import type { ImageFile } from "@/renderer/hooks/useImageFiles";
 import type { Template, LayoutTemplate } from "./types";
 import { useTemplates } from "./hooks/useTemplates";
-import { useLayoutTemplates, FACEBOOK_POSTS_HTML } from "./hooks/useLayoutTemplates";
+import { useLayoutTemplates, layoutGroup, isBuiltinLayout, FACEBOOK_POSTS_HTML, STORY_CARD_HTML, STORY_CARD_ID } from "./hooks/useLayoutTemplates";
+import ResetLayoutButton from "./components/ResetLayoutButton";
 import { useParagraphQueue } from "./hooks/useParagraphQueue";
 import ParagraphInput from "./components/ParagraphInput";
 import ParagraphQueueList from "./components/ParagraphQueueList";
 import AIGeneratePanel from "./components/AIGeneratePanel";
+import ReelDurationPicker, { useReelDuration } from "./components/ReelDurationPicker";
 import TemplateFormModal from "./components/TemplateFormModal";
 import LayoutTemplateFormModal from "./components/LayoutTemplateFormModal";
 import { renderHtmlTemplateToDataUrl } from "./utils/renderHtmlTemplate";
@@ -35,6 +39,11 @@ import { slugFromPlainText } from "@/renderer/lib/outputSlug";
 
 interface ParagraphTabProps {
   settings: Settings;
+  /**
+   * "paragraph" (Reel Stories → By Paragraph): text import or AI, length from Settings.
+   * "ai-reels" (AI Reels tab): AI only with a topic, and its own reel length (59s or custom).
+   */
+  variant?: "paragraph" | "ai-reels";
 }
 
 function getPresetDims(
@@ -47,9 +56,11 @@ function getPresetDims(
   return { width: 1080, height: 1920 };
 }
 
-export default function ParagraphTab({ settings }: ParagraphTabProps) {
-  const { items, rawText, setRawText, importText, appendItems, removeItem, clearAll } =
+export default function ParagraphTab({ settings, variant = "paragraph" }: ParagraphTabProps) {
+  const aiReels = variant === "ai-reels";
+  const { items, rawText, setRawText, importText, appendItems, updateItem, removeItem, clearAll } =
     useParagraphQueue();
+  const [reelSeconds, setReelSeconds] = useReelDuration();
   const { templates, loading, createTemplate, updateTemplate, deleteTemplate } =
     useTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | null>(
@@ -62,18 +73,22 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     createTemplate: createLayoutTemplate,
     updateTemplate: updateLayoutTemplate,
     deleteTemplate: deleteLayoutTemplate,
+    resetTemplate: resetLayoutTemplate,
   } = useLayoutTemplates();
+  // AI Reels keeps its own layout choice (default: Story Card) so By Paragraph is unaffected.
+  const layoutStorageKey = aiReels ? "ai-reels-layout-id" : "para-layout-id";
   const [selectedLayoutId, setSelectedLayoutId] = useState<string | null>(
-    () => localStorage.getItem("para-layout-id"),
+    () => localStorage.getItem(layoutStorageKey) ?? (aiReels ? STORY_CARD_ID : null),
   );
   const { status, fileProgress, outputPaths, errorMessage, run, reset, stop } =
     useConvert();
   const [preparing, setPreparing] = useState(false);
   const [prepError, setPrepError] = useState<string | null>(null);
   const [outputSizesById, setOutputSizesById] = useState<Record<string, number>>({});
-  const [inputMode, setInputMode] = useState<"text" | "ai">(
+  const [storedInputMode, setInputMode] = useState<"text" | "ai">(
     () => (localStorage.getItem("para-input-mode") as "text" | "ai" | null) ?? "text",
   );
+  const inputMode = aiReels ? "ai" : storedInputMode;
 
   // ── Template modal state ──────────────────────────────────────────────────
   const [modalOpen, setModalOpen] = useState(false);
@@ -143,11 +158,11 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
       } else {
         const created = createLayoutTemplate(data);
         setSelectedLayoutId(created.id);
-        localStorage.setItem("para-layout-id", created.id);
+        localStorage.setItem(layoutStorageKey, created.id);
       }
       closeLayoutModal();
     },
-    [editingLayout, updateLayoutTemplate, createLayoutTemplate, closeLayoutModal],
+    [editingLayout, updateLayoutTemplate, createLayoutTemplate, closeLayoutModal, layoutStorageKey],
   );
 
   const handleLayoutDelete = useCallback(() => {
@@ -155,10 +170,10 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     deleteLayoutTemplate(editingLayout.id);
     if (selectedLayoutId === editingLayout.id) {
       setSelectedLayoutId(null);
-      localStorage.removeItem("para-layout-id");
+      localStorage.removeItem(layoutStorageKey);
     }
     closeLayoutModal();
-  }, [editingLayout, deleteLayoutTemplate, selectedLayoutId, closeLayoutModal]);
+  }, [editingLayout, deleteLayoutTemplate, selectedLayoutId, closeLayoutModal, layoutStorageKey]);
 
   // ── Derived state ─────────────────────────────────────────────────────────
   const isRunning = status === "running";
@@ -199,6 +214,23 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     [templates, selectedTemplateId],
   );
 
+  // An account mapped to a layout switches to it when the account is picked (or its mapping changes).
+  // The layout can still be changed by hand afterwards for this tab.
+  const appliedAccountLayout = useRef<string | null>(null);
+  useEffect(() => {
+    const layoutId = selectedTemplate?.layoutId;
+    const key = selectedTemplate ? `${selectedTemplate.id}:${layoutId ?? ""}` : null;
+    if (key === appliedAccountLayout.current) return;
+    if (!layoutId) {
+      appliedAccountLayout.current = key;
+      return;
+    }
+    if (!layoutTemplates.some((t) => t.id === layoutId)) return; // layouts still loading / layout deleted
+    appliedAccountLayout.current = key;
+    setSelectedLayoutId(layoutId);
+    localStorage.setItem(layoutStorageKey, layoutId);
+  }, [selectedTemplate, layoutTemplates, layoutStorageKey]);
+
   const selectedLayout = useMemo(
     () =>
       layoutTemplates.find((t) => t.id === selectedLayoutId) ??
@@ -238,7 +270,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
       return;
     }
     if (items.length === 0) {
-      setPrepError("Import paragraphs first.");
+      setPrepError(aiReels ? "Generate scripts first." : "Import paragraphs first.");
       return;
     }
 
@@ -269,11 +301,12 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
     }
 
     setPreparing(false);
-    await run(syntheticFiles, "by-images", settings, {
+    const runSettings = aiReels ? { ...settings, duration: reelSeconds } : settings;
+    await run(syntheticFiles, "by-images", runSettings, {
       outputDirOverride: selectedTemplate.outputDir?.trim() || undefined,
     });
     void window.nativeAPI.cleanupParagraphTemp();
-  }, [selectedTemplate, selectedLayout, settings, items, run]);
+  }, [selectedTemplate, selectedLayout, settings, items, run, aiReels, reelSeconds]);
 
   const handleClearAll = useCallback(() => {
     clearAll();
@@ -291,21 +324,40 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
           {/* ── Layout selector row ── */}
           <div className="flex items-center gap-2">
             <span className="shrink-0 text-xs font-medium text-muted-foreground">Layout</span>
+            {selectedTemplate?.layoutId && selectedTemplate.layoutId === selectedLayout?.id && (
+              <span
+                className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+                title="Set in Accounts for this account"
+              >
+                Account's layout
+              </span>
+            )}
 
             <Select
               value={selectedLayout?.id ?? ""}
-              onValueChange={(v) => { setSelectedLayoutId(v); localStorage.setItem("para-layout-id", v); }}
+              onValueChange={(v) => { setSelectedLayoutId(v); localStorage.setItem(layoutStorageKey, v); }}
               disabled={isLocked}
             >
               <SelectTrigger className="flex-1 h-8 text-xs">
                 <SelectValue placeholder="Select a layout…" />
               </SelectTrigger>
               <SelectContent>
-                {layoutTemplates.map((t) => (
-                  <SelectItem key={t.id} value={t.id} className="text-xs">
-                    {t.name}
-                  </SelectItem>
-                ))}
+                {(["social", "style", "custom"] as const).map((g) => {
+                  const items = layoutTemplates.filter((t) => layoutGroup(t) === g);
+                  if (items.length === 0) return null;
+                  return (
+                    <SelectGroup key={g}>
+                      <SelectLabel className="text-[10px] uppercase tracking-wide text-muted-foreground">
+                        {g === "social" ? "Social posts" : g === "style" ? "Styles" : "Your layouts"}
+                      </SelectLabel>
+                      {items.map((t) => (
+                        <SelectItem key={t.id} value={t.id} className="text-xs">
+                          {t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectGroup>
+                  );
+                })}
               </SelectContent>
             </Select>
 
@@ -405,6 +457,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
           </div>
 
           {/* ── Input mode toggle ── */}
+          {!aiReels && (
           <div
             className="inline-flex shrink-0 self-start rounded-lg border border-border p-0.5 bg-muted/50"
             role="group"
@@ -434,6 +487,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
               ✨ AI Generate
             </button>
           </div>
+          )}
 
           {/* ── Paragraph input or AI panel ── */}
           {inputMode === "text" ? (
@@ -444,7 +498,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
               disabled={isLocked}
             />
           ) : (
-            <AIGeneratePanel onGenerate={appendItems} disabled={isLocked} />
+            <AIGeneratePanel onGenerate={appendItems} disabled={isLocked} withTopic={aiReels} withLength={aiReels} />
           )}
 
           {/* ── Queue list ── */}
@@ -454,6 +508,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
             outputSizes={outputSizesById}
             onRemove={removeItem}
             onClear={handleClearAll}
+            onEdit={updateItem}
             disabled={isLocked}
           />
         </div>
@@ -462,6 +517,9 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
       {/* ── Convert bar ── */}
       <div className="shrink-0 border-t border-border pt-4">
         <div className="flex flex-col gap-3">
+          {aiReels && (
+            <ReelDurationPicker seconds={reelSeconds} onChange={setReelSeconds} disabled={isLocked} />
+          )}
           <div className="flex items-center gap-3">
             <button
               type="button"
@@ -492,6 +550,7 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
             {items.length > 0 && !isLocked && !isDone && !isError && (
               <span className="text-xs text-muted-foreground">
                 {items.length === 1 ? "1 post → 1 video" : `${items.length} posts → ${items.length} videos`}
+                {aiReels && ` · ${reelSeconds}s each`}
               </span>
             )}
 
@@ -594,10 +653,23 @@ export default function ParagraphTab({ settings }: ParagraphTabProps) {
       <LayoutTemplateFormModal
         open={layoutModalOpen}
         template={editingLayout}
-        defaultHtml={FACEBOOK_POSTS_HTML}
+        defaultHtml={aiReels ? STORY_CARD_HTML : FACEBOOK_POSTS_HTML}
+        previewProfile={selectedTemplate}
+        dims={getPresetDims(settings.preset, settings.customWidth, settings.customHeight)}
+        defaultOverVideo={settings.videoBg.enabled && settings.videoBg.files.length > 0}
         onSave={handleLayoutSave}
-        onDelete={editingLayout ? handleLayoutDelete : undefined}
+        onDelete={editingLayout && !isBuiltinLayout(editingLayout) ? handleLayoutDelete : undefined}
         onClose={closeLayoutModal}
+        footerExtra={
+          editingLayout && isBuiltinLayout(editingLayout) ? (
+            <ResetLayoutButton
+              onReset={() => {
+                resetLayoutTemplate(editingLayout.id);
+                closeLayoutModal();
+              }}
+            />
+          ) : null
+        }
       />
     </div>
   );

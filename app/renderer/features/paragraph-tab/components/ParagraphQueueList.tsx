@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { X, Trash2, CheckCircle2, AlertCircle, Loader2, FolderOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { ParagraphQueueItem } from "../types";
@@ -9,6 +10,8 @@ interface ParagraphQueueListProps {
   outputSizes?: Record<string, number>;
   onRemove: (id: string) => void;
   onClear: () => void;
+  /** When set, clicking a row's text opens an inline editor. */
+  onEdit?: (id: string, text: string) => void;
   disabled?: boolean;
 }
 
@@ -33,9 +36,22 @@ export default function ParagraphQueueList({
   outputSizes = {},
   onRemove,
   onClear,
+  onEdit,
   disabled = false,
 }: ParagraphQueueListProps) {
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+
   if (items.length === 0) return null;
+
+  const startEdit = (item: ParagraphQueueItem) => {
+    setEditingId(item.id);
+    setDraft(item.text);
+  };
+  const commitEdit = () => {
+    if (editingId && onEdit && draft.trim()) onEdit(editingId, draft.trim());
+    setEditingId(null);
+  };
 
   return (
     <div className="flex flex-col gap-3">
@@ -94,9 +110,33 @@ export default function ParagraphQueueList({
                 >
                   <td className="px-3 py-2.5 text-xs text-muted-foreground">{item.lineNumber}</td>
                   <td className="px-3 py-2.5 min-w-0">
-                    <p className="truncate max-w-[260px] text-xs text-foreground">
-                      {stripHtml(item.text)}
-                    </p>
+                    {editingId === item.id ? (
+                      <textarea
+                        autoFocus
+                        value={draft}
+                        onChange={(e) => setDraft(e.target.value)}
+                        onBlur={commitEdit}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) commitEdit();
+                          if (e.key === "Escape") setEditingId(null);
+                        }}
+                        rows={4}
+                        className="w-full min-w-[260px] resize-y rounded-md border border-input bg-background px-2 py-1.5 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    ) : onEdit && !disabled && status === "pending" ? (
+                      <button
+                        type="button"
+                        title="Click to edit"
+                        onClick={() => startEdit(item)}
+                        className="block max-w-[260px] truncate text-left text-xs text-foreground hover:underline hover:decoration-dotted"
+                      >
+                        {stripHtml(item.text)}
+                      </button>
+                    ) : (
+                      <p className="truncate max-w-[260px] text-xs text-foreground">
+                        {stripHtml(item.text)}
+                      </p>
+                    )}
                     {fp?.error && status === "error" && (
                       <p className="mt-0.5 truncate max-w-[260px] text-[10px] text-destructive">
                         {fp.error}

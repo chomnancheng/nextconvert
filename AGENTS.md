@@ -98,6 +98,18 @@ dist/           Renderer build output (gitignored)
 
 ---
 
+## AI Reels tab
+
+- **`pages/AiReels.tsx`** → `ParagraphTab variant="ai-reels"`: AI only (topic field in `AIGeneratePanel withTopic`), scripts are editable inline in `ParagraphQueueList`, each script → layout PNG → one MP4.
+- Length comes from **`ReelDurationPicker`** (59s default or custom 5–600s, localStorage `ai-reels-duration`) and overrides `settings.duration` for that run only; the tab's `SettingsPanel` uses `hideDuration`.
+- Layouts (`hooks/useLayoutTemplates.ts`): **Facebook Posts** plus built-ins in `layouts/builtinLayouts.ts` (Story Card — default for AI Reels, Highlight, Midnight, Paper Note, Chat Bubble, Cinematic). Built-ins (incl. Facebook Posts, id `builtin-facebook-posts` or the legacy random-id copy named "Facebook Posts") are always present: `withBuiltins` re-adds any missing one on load, `deleteTemplate` refuses them, and the UI offers **Reset to original** (`resetTemplate`) instead of Delete. Layout vars are pinned to their defaults on the layout root at render time, because the app theme's own `--accent` / `--muted` etc. would otherwise leak in. Every layout blurs + frosts the name/handle like Facebook Posts (`BLUR()` helper; Design → Name blur / Name frost = 0 to show it). Layouts are listed grouped by `sortLayouts` / `layoutGroup`: social (Facebook, Instagram, TikTok, X, Threads, Reddit, LinkedIn) → styles → user's own. Saved built-ins are upgraded to the current HTML only while unedited (`builtinHtmlHash`). Social look-alikes (X, Threads, Instagram, Reddit, LinkedIn, TikTok reply) use no logos or verified badges; `{{handle}}` = profile name slug. Post text is passed through `sanitizePostHtml` (drops AI font/size/spacing/background styles; keeps bold/italic/color); `data-plain-text` also drops colors. `data-autofit` shrinks to 55% then cuts at a word with "…". Layout HTML supports `{{tokens}}`, `data-if="token"` (drop element when empty), `data-autofit` (shrink text to fit) and `var(--name, default)` → a control in the editor's **Design** tab; overrides are saved in `LayoutTemplate.vars`.
+- **Account → layout:** `Template.layoutId` (set in `AccountSheet`, shown as a column on Accounts). Selecting that account on AI Reels / By Paragraph switches to its layout (effect in `ParagraphTab`, applied once per account/mapping change, so a manual pick still works); the Layout row shows an "Account's layout" badge.
+- **Layouts page** (`pages/Layouts.tsx`, title-bar button next to Accounts, `AppPage` `"layouts"`): thumbnail list + the editor rendered `inline`. Layout changes sync to every `useLayoutTemplates` via the `layouts:changed` window event.
+- Layout editor (`LayoutTemplateFormModal.tsx`): Design / HTML (CodeMirror) / Counts tabs + live `LayoutPreview`, which runs the same `fillTemplate` + `finalizeTemplateRoot` steps as the PNG export.
+- `useSettings()` is called once in `Layout.tsx` (`WorkspaceTabs`) and passed as `settingsApi` to both Reel Stories and AI Reels, so their settings panels stay in sync.
+
+---
+
 ## Reel Stories & conversion pipeline (authoritative behavior)
 
 High-level mental model:
