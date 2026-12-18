@@ -8,6 +8,8 @@ export interface Template {
   commentLink?: string;  // deprecated; ignored by canvas
   /** Reel Stories (paragraph): if set, MP4s write here (no /converted). Overrides Settings → Output for that run. */
   outputDir?: string;
+  /** Videos tab defaults applied when this profile is selected. */
+  video?: VideoProfileSettings;
   createdAt: string;
 }
 

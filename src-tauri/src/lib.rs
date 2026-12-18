@@ -67,6 +67,40 @@ async fn dialog_open_files(app: AppHandle) -> Res<Vec<String>> {
 }
 
 #[tauri::command]
+async fn dialog_open_videos(app: AppHandle) -> Res<Vec<String>> {
+    let picked = app
+        .dialog()
+        .file()
+        .add_filter("Videos", &["mp4", "mov", "avi", "mkv", "webm", "m4v", "m2ts", "mts", "ts", "wmv", "flv", "3gp", "f4v"])
+        .blocking_pick_files();
+    Ok(file_paths(picked))
+}
+
+#[tauri::command]
+async fn dialog_open_video_folder(app: AppHandle) -> Res<Vec<String>> {
+    let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
+        return Ok(vec![]);
+    };
+    let mut out = vec![];
+    media::collect_videos(&dir, &mut out);
+    Ok(out)
+}
+
+#[tauri::command]
+async fn files_expand_video_paths(paths: Vec<String>) -> Res<Vec<String>> {
+    let mut out = vec![];
+    for p in paths {
+        let path = Path::new(&p);
+        if path.is_dir() {
+            media::collect_videos(path, &mut out);
+        } else if media::is_video(path) {
+            out.push(p);
+        }
+    }
+    Ok(out)
+}
+
+#[tauri::command]
 async fn dialog_open_folder(app: AppHandle) -> Res<Vec<String>> {
     let Some(dir) = app.dialog().file().blocking_pick_folder().and_then(|p| p.into_path().ok()) else {
         return Ok(vec![]);
@@ -336,6 +370,16 @@ async fn convert_run(app: AppHandle, job_id: String, mut options: ffmpeg::Conver
     Ok(ffmpeg::convert(options, &job_id, &on_progress).await)
 }
 
+/// Videos tab: one video → one MP4. Progress arrives on the same `convert:progress` event.
+#[tauri::command]
+async fn video_convert_run(app: AppHandle, job_id: String, options: ffmpeg::VideoConvertOptions) -> Res<ffmpeg::ConvertResult> {
+    let emit_id = job_id.clone();
+    let on_progress = move |percent: u32| {
+        let _ = app.emit("convert:progress", json!({ "jobId": emit_id, "percent": percent }));
+    };
+    Ok(ffmpeg::convert_video(options, &job_id, &on_progress).await)
+}
+
 #[tauri::command]
 async fn convert_cancel(job_id: String) -> Res<Value> {
     Ok(json!({ "ok": ffmpeg::cancel_convert(&job_id) }))
@@ -379,6 +423,62 @@ async fn shell_open_url(app: AppHandle, url: String) -> Res<()> {
         return Err("Only https links can be opened.".into());
     }
     app.opener().open_url(url, None::<&str>).map_err(err)
+}
+
+// ── OAuth loopback (Google sign-in in the system browser) ──────────────────
+
+/// Binds a one-shot HTTP listener on 127.0.0.1:<random port> and returns the port. When the
+/// system browser is redirected to `/auth/callback?neon_auth_session_verifier=…`, the verifier
+/// is emitted to the renderer as `auth:oauth-verifier` and the listener shuts down. Gives up after 5 min.
+#[tauri::command]
+async fn auth_oauth_listen(app: AppHandle) -> Res<u16> {
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::time::{Duration, Instant};
+
+    let listener = TcpListener::bind("127.0.0.1:0").map_err(err)?;
+    listener.set_nonblocking(true).map_err(err)?;
+    let port = listener.local_addr().map_err(err)?.port();
+
+    std::thread::spawn(move || {
+        let deadline = Instant::now() + Duration::from_secs(300);
+        while Instant::now() < deadline {
+            let Ok((mut stream, _)) = listener.accept() else {
+                std::thread::sleep(Duration::from_millis(100));
+                continue;
+            };
+            let _ = stream.set_nonblocking(false);
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let mut buf = [0u8; 4096];
+            let n = stream.read(&mut buf).unwrap_or(0);
+            let head = String::from_utf8_lossy(&buf[..n]);
+            let target = head.lines().next().unwrap_or("").split_whitespace().nth(1).unwrap_or("");
+            let verifier = target
+                .split_once('?')
+                .filter(|_| target.starts_with("/auth/callback"))
+                .and_then(|(_, q)| {
+                    q.split('&').find_map(|kv| kv.strip_prefix("neon_auth_session_verifier="))
+                })
+                .map(str::to_owned);
+
+            let body = if verifier.is_some() {
+                "<!doctype html><meta charset=utf-8><title>NextConvert</title><body style=\"font-family:system-ui;text-align:center;padding:48px\"><h2>Signed in</h2><p>You can close this tab and return to NextConvert.</p>"
+            } else {
+                "<!doctype html><meta charset=utf-8><title>NextConvert</title><body>Not found"
+            };
+            let status = if verifier.is_some() { "200 OK" } else { "404 Not Found" };
+            let _ = write!(
+                stream,
+                "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            if let Some(v) = verifier {
+                let _ = app.emit("auth:oauth-verifier", v);
+                return;
+            }
+        }
+    });
+    Ok(port)
 }
 
 // ── Window controls (frameless window) ─────────────────────────────────────
@@ -529,6 +629,9 @@ pub fn run() {
             device_get_id,
             device_get_name,
             dialog_open_files,
+            dialog_open_videos,
+            dialog_open_video_folder,
+            files_expand_video_paths,
             dialog_open_folder,
             dialog_pick_folder,
             files_expand_image_paths,
@@ -551,11 +654,13 @@ pub fn run() {
             image_to_data_url,
             file_get_sizes,
             convert_run,
+            video_convert_run,
             convert_cancel,
             encoder_list,
             shell_show_item,
             shell_open_privacy_settings,
             shell_open_url,
+            auth_oauth_listen,
             window_minimize,
             window_maximize_toggle,
             window_is_maximized,

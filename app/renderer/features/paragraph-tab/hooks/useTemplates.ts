@@ -5,6 +5,9 @@ function makeId(): string {
   return Math.random().toString(36).slice(2, 10) + Date.now().toString(36);
 }
 
+/** Fired after profiles are saved so every mounted `useTemplates` (Reel Stories tab, Accounts page) reloads. */
+const TEMPLATES_CHANGED = "templates:changed";
+
 export function useTemplates() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [loading, setLoading] = useState(true);
@@ -19,8 +22,18 @@ export function useTemplates() {
       .catch(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    const reload = () => {
+      window.nativeAPI.getTemplates().then(setTemplates).catch(() => {});
+    };
+    window.addEventListener(TEMPLATES_CHANGED, reload);
+    return () => window.removeEventListener(TEMPLATES_CHANGED, reload);
+  }, []);
+
   const persist = useCallback((next: Template[]) => {
-    void window.nativeAPI.saveTemplates(next);
+    void Promise.resolve(window.nativeAPI.saveTemplates(next)).then(() =>
+      window.dispatchEvent(new Event(TEMPLATES_CHANGED)),
+    );
   }, []);
 
   const createTemplate = useCallback(

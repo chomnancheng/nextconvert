@@ -1,16 +1,19 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/renderer/components/ui/tabs";
 import AuthBar from "@/renderer/components/AuthBar";
 import DeviceGate from "@/renderer/components/DeviceGate";
-import { Show, SignIn } from "@clerk/react";
-import { Clapperboard, Film, Settings2, ShieldAlert } from "lucide-react";
+import { Clapperboard, Film, Loader2, Settings2, ShieldAlert, Users } from "lucide-react";
+import AuthScreen from "@/renderer/components/AuthScreen";
+import { authEnabled, neon } from "@/renderer/lib/neon";
 import TitleBar from "@/renderer/components/TitleBar";
 import ImageToReels from "@/renderer/pages/ImageToReels";
 import AppSettings from "@/renderer/pages/AppSettings";
+import Profile from "@/renderer/pages/Profile";
+import Accounts from "@/renderer/pages/Accounts";
+import Videos from "@/renderer/pages/Videos";
 import { AppNavContext, type AppNav, type AppPage } from "@/renderer/lib/appNav";
 import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
 
-const clerkEnabled = Boolean(import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim());
 const authRequired = import.meta.env.PROD;
 
 function MissingAuthConfig() {
@@ -22,11 +25,29 @@ function MissingAuthConfig() {
       <div className="max-w-md space-y-2">
         <h1 className="text-xl font-semibold tracking-tight">Authentication is not configured</h1>
         <p className="text-sm text-muted-foreground">
-          This packaged build is missing the Clerk publishable key, so sign-in cannot start. Rebuild the installer with
-          VITE_CLERK_PUBLISHABLE_KEY set.
+          This packaged build is missing the Neon Auth settings, so sign-in cannot start. Rebuild the installer with
+          VITE_NEON_AUTH_URL and VITE_NEON_DATA_API_URL set.
         </p>
       </div>
     </main>
+  );
+}
+
+function AuthedMain({ mainInner }: { mainInner: (isAdmin?: boolean) => React.ReactNode }) {
+  const session = neon.auth.useSession();
+  if (session.isPending) {
+    return (
+      <main className="flex flex-1 items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" aria-hidden />
+      </main>
+    );
+  }
+  const user = session.data?.user;
+  if (!user) return <AuthScreen />;
+  return (
+    <DeviceGate userId={user.id}>
+      {(isAdmin) => <main className="flex flex-1 flex-col overflow-hidden">{mainInner(isAdmin)}</main>}
+    </DeviceGate>
   );
 }
 
@@ -105,8 +126,17 @@ export default function Layout() {
       >
         <ImageToReels isAdmin={isAdmin} />
       </TabsContent>
+      <TabsContent value="videos" forceMount className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <Videos />
+      </TabsContent>
       <TabsContent value="settings" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
         <AppSettings />
+      </TabsContent>
+      <TabsContent value="accounts" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <Accounts />
+      </TabsContent>
+      <TabsContent value="profile" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <Profile />
       </TabsContent>
     </>
   );
@@ -119,6 +149,13 @@ export default function Layout() {
       >
         <Clapperboard className="h-3.5 w-3.5" />
         Reel Stories
+      </TabsTrigger>
+      <TabsTrigger
+        value="videos"
+        className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
+      >
+        <Film className="h-3.5 w-3.5" />
+        Videos
       </TabsTrigger>
     </TabsList>
   );
@@ -134,6 +171,16 @@ export default function Layout() {
         center={<div className="ml-3 border-l border-border pl-3">{navTabs}</div>}
         right={
           <>
+            <button
+              type="button"
+              title="Accounts"
+              aria-pressed={page === "accounts"}
+              onClick={() => setPage(page === "accounts" ? "reel-stories" : "accounts")}
+              className={cn("btn-ghost btn-icon h-7 w-7", page === "accounts" && "bg-accent text-foreground")}
+            >
+              <Users className="h-4 w-4" />
+              <span className="sr-only">Accounts</span>
+            </button>
             <button
               type="button"
               title="Settings"
@@ -158,31 +205,11 @@ export default function Layout() {
         }}
       />
 
-      {/* Main: packaged builds require Clerk; local dev can still run without auth env. */}
-      {authRequired && !clerkEnabled ? (
+      {/* Main: packaged builds require Neon Auth; local dev can still run without auth env. */}
+      {authRequired && !authEnabled ? (
         <MissingAuthConfig />
-      ) : clerkEnabled ? (
-        <>
-          <Show when="signed-out">
-            <main className="flex flex-1 flex-col items-center justify-center gap-6 overflow-auto px-6 py-10 text-center">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-[#7472f5] to-[#4644d4] text-white shadow-md">
-                <Film className="h-7 w-7" aria-hidden />
-              </div>
-              <div className="max-w-md space-y-1.5">
-                <h1 className="text-xl font-semibold tracking-tight">Welcome to NextConvert</h1>
-                <p className="text-sm text-muted-foreground">
-                  Sign in with your account to start turning images into Reel Stories.
-                </p>
-              </div>
-              <SignIn fallbackRedirectUrl="/" routing="hash" />
-            </main>
-          </Show>
-          <Show when="signed-in">
-            <DeviceGate>
-              {(isAdmin) => <main className="flex flex-1 flex-col overflow-hidden">{mainInner(isAdmin)}</main>}
-            </DeviceGate>
-          </Show>
-        </>
+      ) : authEnabled ? (
+        <AuthedMain mainInner={mainInner} />
       ) : (
         <main className="flex flex-1 flex-col overflow-hidden">{mainInner()}</main>
       )}

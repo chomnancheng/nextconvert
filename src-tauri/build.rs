@@ -5,6 +5,11 @@
 const COMMANDS: &[&str] = &[
     "device_get_id",
     "device_get_name",
+    "auth_oauth_listen",
+    "video_convert_run",
+    "dialog_open_videos",
+    "dialog_open_video_folder",
+    "files_expand_video_paths",
     "dialog_open_files",
     "dialog_open_folder",
     "dialog_pick_folder",

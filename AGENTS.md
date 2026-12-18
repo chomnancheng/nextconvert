@@ -16,7 +16,7 @@ cargo test --manifest-path src-tauri/Cargo.toml              # unit tests
 cargo test --manifest-path src-tauri/Cargo.toml -- --ignored # real ffmpeg encodes (needs prepare:ffmpeg)
 ```
 
-Requires a Rust toolchain (`rustup`). `vite build` fails without `VITE_CLERK_PUBLISHABLE_KEY`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`.
+Requires a Rust toolchain (`rustup`). `vite build` fails without `VITE_NEON_AUTH_URL`, `VITE_NEON_DATA_API_URL` (public Neon Auth / Data API URLs; never the Postgres connection string).
 
 ## Architecture
 
@@ -31,9 +31,21 @@ Requires a Rust toolchain (`rustup`). `vite build` fails without `VITE_CLERK_PUB
 - **FFmpeg** ships as a Tauri sidecar (`bundle.externalBin: binaries/ffmpeg`). `scripts/prepare-ffmpeg.mjs` copies the `ffmpeg-static` binary to `src-tauri/binaries/ffmpeg-<target-triple>` (gitignored); `--target <triple>` downloads another arch. At runtime it sits next to the app executable (`ffmpeg::ffmpeg_bin()`, override with `NEXTCONVERT_FFMPEG`).
 - **Window** is frameless (`decorations(false)`), created in `setup` in `lib.rs`. Title-bar dragging uses `data-tauri-drag-region` (on the element itself, not children).
 - **Dev:** `WebviewUrl::App` → `build.devUrl` **`http://127.0.0.1:5173`** (matches `vite.config.ts` `server.host`).
-- **Production:** renderer is served from **`http://localhost:41923`** (fallback: random free port) via `tauri-plugin-localhost`, because Clerk needs an http origin. That origin counts as *remote* for Tauri's ACL, so **every command must be listed in `src-tauri/build.rs` (`AppManifest`) and in `src-tauri/permissions/app-commands.toml`** — otherwise it works in dev and fails silently in production with "not allowed by ACL".
+- **Production:** renderer is served from **`http://localhost:41923`** (fallback: random free port) via `tauri-plugin-localhost`, because Neon Auth needs an http origin. That origin counts as *remote* for Tauri's ACL, so **every command must be listed in `src-tauri/build.rs` (`AppManifest`) and in `src-tauri/permissions/app-commands.toml`** — otherwise it works in dev and fails silently in production with "not allowed by ACL".
 - **Drag & drop:** Tauri intercepts OS file drops; `DropZone.tsx` uses `getCurrentWebview().onDragDropEvent` and `nativeAPI.expandImagePaths` (folders → images).
 - **Persistence:** `store.rs` reads/writes the same JSON file Electron used — `<data_dir>/nextconvert/nextconvert-settings.json` — so settings, templates and `deviceId` (device licensing) carry over. Don't move it.
+
+## Auth & device activation (Neon Auth / Better Auth)
+
+- Client: `app/renderer/lib/neon.ts` (`@neondatabase/neon-js`, React adapter). Sign-in UI: `components/AuthScreen.tsx` (email/password + Google). Gate: `components/DeviceGate.tsx` + `hooks/useDeviceCheck.ts`.
+- Activation is enforced server-side by the `check_device` SQL function (`docs/neon_activation.sql`): account must be `activated`, and each machine (`deviceId` from the store) counts against `max_devices`. Clients can only read their own `profiles`/`devices` rows (RLS); all writes go through `SECURITY DEFINER` functions.
+- Admin (Neon SQL Editor): `update public.profiles set activated = true where email = '...';` / `set max_devices = N`.
+
+## Videos tab (video → MP4)
+
+- `pages/Videos.tsx` + `hooks/useVideoConvert.ts`; backend `ffmpeg::convert_video` / command `video_convert_run` (progress on `convert:progress`, cancel via `convert_cancel`).
+- Accounts (`Template` profiles) carry optional `video` defaults (`VideoProfileSettings`: quality, maxHeight, mute, QR link/seconds, caption). Selecting an account on the Videos tab auto-fills them plus `outputDir`.
+- **QR end card:** Rust builds a W×H PGM card (`qrcode` crate, matrix only) and `concat`s it after the scaled video; audio is `apad`ed with silence. **Caption** ("Scan this QR now") is a canvas-rendered PNG (`lib/captionPng.ts`, saved via `saveParagraphTempImage`) overlaid on the main segment only — canvas, not `drawtext`, so any script renders.
 
 ## Folder structure
 

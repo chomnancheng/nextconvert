@@ -28,6 +28,7 @@ fastrand = "2"
 unicode-normalization = "0.1"
 base64 = "0.22"
 portpicker = "0.1"
+qrcode = { version = "0.14", default-features = false }
 
 [profile.release]
 codegen-units = 1

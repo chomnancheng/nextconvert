@@ -1,5 +1,5 @@
 import { useRef, useState, useCallback, useEffect } from "react";
-import { UploadCloud, FolderOpen, Images } from "lucide-react";
+import { UploadCloud, FolderOpen, Images, Film } from "lucide-react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { cn } from "@/lib/utils";
 
@@ -7,13 +7,16 @@ interface DropZoneProps {
   onPaths: (paths: string[]) => void;
   hasFiles: boolean;
   disabled?: boolean;
+  /** What this zone accepts (default: images). */
+  kind?: "images" | "videos";
 }
 
-export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZoneProps) {
+export default function DropZone({ onPaths, hasFiles, disabled = false, kind = "images" }: DropZoneProps) {
+  const videos = kind === "videos";
   const [isDraggingOver, setIsDraggingOver] = useState(false);
   const zoneRef = useRef<HTMLDivElement>(null);
-  const latest = useRef({ onPaths, disabled });
-  latest.current = { onPaths, disabled };
+  const latest = useRef({ onPaths, disabled, videos });
+  latest.current = { onPaths, disabled, videos };
 
   // Tauri intercepts OS file drops (DOM drop events carry no file paths), so listen to the
   // webview's drag-drop events and hit-test the cursor against this zone. Dropped folders are
@@ -41,7 +44,8 @@ export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZo
         if (p.type === "drop") {
           setIsDraggingOver(false);
           if (!over || p.paths.length === 0) return;
-          void window.nativeAPI.expandImagePaths(p.paths).then((paths) => {
+          const expand = latest.current.videos ? window.nativeAPI.expandVideoPaths : window.nativeAPI.expandImagePaths;
+          void expand(p.paths).then((paths) => {
             if (paths.length > 0) latest.current.onPaths(paths);
           });
           return;
@@ -61,15 +65,15 @@ export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZo
 
   const handleBrowseFiles = useCallback(async () => {
     if (disabled) return;
-    const paths = await window.nativeAPI.openFiles();
+    const paths = await (videos ? window.nativeAPI.openVideos() : window.nativeAPI.openFiles());
     if (paths.length > 0) onPaths(paths);
-  }, [disabled, onPaths]);
+  }, [disabled, onPaths, videos]);
 
   const handleBrowseFolder = useCallback(async () => {
     if (disabled) return;
-    const paths = await window.nativeAPI.openFolder();
+    const paths = await (videos ? window.nativeAPI.openVideoFolder() : window.nativeAPI.openFolder());
     if (paths.length > 0) onPaths(paths);
-  }, [disabled, onPaths]);
+  }, [disabled, onPaths, videos]);
 
   return (
     <div
@@ -90,7 +94,7 @@ export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZo
           <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary/15 text-primary">
             <UploadCloud className="h-6 w-6" />
           </div>
-          <p className="text-[13px] font-medium text-primary">Drop to add images</p>
+          <p className="text-[13px] font-medium text-primary">{videos ? "Drop to add videos" : "Drop to add images"}</p>
         </div>
       ) : (
         <>
@@ -101,13 +105,15 @@ export default function DropZone({ onPaths, hasFiles, disabled = false }: DropZo
           )}
           <div className="text-center">
             <p className="text-[13px] font-medium text-foreground">
-              {hasFiles ? "Drop more images or a folder" : "Drag & drop images or a folder"}
+              {videos
+                ? hasFiles ? "Drop more videos or a folder" : "Drag & drop videos or a folder"
+                : hasFiles ? "Drop more images or a folder" : "Drag & drop images or a folder"}
             </p>
-            <p className="mt-0.5 text-xs text-muted-foreground">JPG, PNG or WEBP · each image becomes one video</p>
+            <p className="mt-0.5 text-xs text-muted-foreground">{videos ? "MP4, MOV, MKV, AVI, WEBM and more · each video becomes one MP4" : "JPG, PNG or WEBP · each image becomes one video"}</p>
           </div>
           <div className="mt-1 flex items-center gap-2">
             <button type="button" onClick={handleBrowseFiles} className="btn-secondary">
-              <Images className="h-3.5 w-3.5" />
+              {videos ? <Film className="h-3.5 w-3.5" /> : <Images className="h-3.5 w-3.5" />}
               Browse files
             </button>
             <button type="button" onClick={handleBrowseFolder} className="btn-secondary">

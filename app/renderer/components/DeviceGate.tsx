@@ -1,8 +1,8 @@
 import { useEffect } from "react";
-import { SignOutButton } from "@clerk/react";
 import { Film, Loader2, Monitor, MonitorX, ShieldAlert, Trash2 } from "lucide-react";
 import { useDeviceCheck } from "@/renderer/hooks/useDeviceCheck";
 import { useDevices } from "@/renderer/hooks/useDevices";
+import { signOut } from "@/renderer/lib/neon";
 
 const btnBase =
   "inline-flex items-center justify-center rounded-md border border-border bg-background px-4 py-2 text-sm font-medium text-foreground hover:bg-accent";
@@ -60,16 +60,14 @@ function DeviceLimitScreen({ retry }: { retry: () => void }) {
         <button type="button" className={btnBase} onClick={retry}>
           Try again
         </button>
-        <SignOutButton>
-          <button type="button" className={btnBase}>Sign out</button>
-        </SignOutButton>
+        <button type="button" className={btnBase} onClick={() => void signOut()}>Sign out</button>
       </div>
     </main>
   );
 }
 
-export default function DeviceGate({ children }: { children: (isAdmin: boolean) => React.ReactNode }) {
-  const { status, isAdmin, retry } = useDeviceCheck();
+export default function DeviceGate({ userId, children }: { userId: string; children: (isAdmin: boolean) => React.ReactNode }) {
+  const { status, isAdmin, retry } = useDeviceCheck(userId);
 
   if (status === "allowed") return <>{children(isAdmin)}</>;
 
@@ -89,35 +87,19 @@ export default function DeviceGate({ children }: { children: (isAdmin: boolean) 
         <div className="max-w-md space-y-2">
           <h1 className="text-xl font-semibold tracking-tight">Account not activated</h1>
           <p className="text-sm text-muted-foreground">
-            Your account has not been activated yet. Please contact support to get access.
+            This account has not been activated yet. Contact support to activate it, then press Try again.
           </p>
         </div>
-        <SignOutButton>
-          <button type="button" className={btnBase}>Sign out</button>
-        </SignOutButton>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button type="button" className={btnBase} onClick={retry}>Try again</button>
+          <button type="button" className={btnBase} onClick={() => void signOut()}>Sign out</button>
+        </div>
       </main>
     );
   }
 
   if (status === "device_limit_reached") {
     return <DeviceLimitScreen retry={retry} />;
-  }
-
-  if (status === "not_configured") {
-    return (
-      <main className="flex flex-1 flex-col items-center justify-center gap-6 px-6 py-10 text-center">
-        <ShieldAlert className="h-14 w-14 text-destructive" aria-hidden />
-        <div className="max-w-md space-y-2">
-          <h1 className="text-xl font-semibold tracking-tight">Approval check not configured</h1>
-          <p className="text-sm text-muted-foreground">
-            Supabase access verification is required before signed-in users can open the app.
-          </p>
-        </div>
-        <SignOutButton>
-          <button type="button" className={btnBase}>Sign out</button>
-        </SignOutButton>
-      </main>
-    );
   }
 
   // error
@@ -134,9 +116,7 @@ export default function DeviceGate({ children }: { children: (isAdmin: boolean) 
         <button type="button" className={btnBase} onClick={retry}>
           Try again
         </button>
-        <SignOutButton>
-          <button type="button" className={btnBase}>Sign out</button>
-        </SignOutButton>
+        <button type="button" className={btnBase} onClick={() => void signOut()}>Sign out</button>
       </div>
     </main>
   );

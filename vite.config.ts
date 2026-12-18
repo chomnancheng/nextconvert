@@ -3,9 +3,8 @@ import react from "@vitejs/plugin-react";
 import path from "path";
 
 const PUBLIC_ENV_ALIASES = {
-  VITE_CLERK_PUBLISHABLE_KEY: ["VITE_CLERK_PUBLISHABLE_KEY", "CLERK_PUBLISHABLE_KEY"],
-  VITE_SUPABASE_URL: ["VITE_SUPABASE_URL", "SUPABASE_URL"],
-  VITE_SUPABASE_ANON_KEY: ["VITE_SUPABASE_ANON_KEY", "SUPABASE_ANON_KEY"],
+  VITE_NEON_AUTH_URL: ["VITE_NEON_AUTH_URL", "NEON_AUTH_URL"],
+  VITE_NEON_DATA_API_URL: ["VITE_NEON_DATA_API_URL", "NEON_DATA_API_URL"],
 } as const;
 
 function resolvePublicEnv(mode: string): Record<keyof typeof PUBLIC_ENV_ALIASES, string> {
@@ -57,7 +56,6 @@ export default defineConfig(({ command, mode }: ConfigEnv) => {
         output: {
           manualChunks(id) {
             if (!id.includes("node_modules")) return;
-            if (id.includes("@clerk")) return "vendor-clerk";
             if (id.includes("@radix-ui") || id.includes("lucide-react")) return "vendor-ui";
             return "vendor";
           },

@@ -1,9 +1,8 @@
 /// <reference types="vite/client" />
 
 interface ImportMetaEnv {
-  readonly VITE_CLERK_PUBLISHABLE_KEY?: string;
-  readonly VITE_SUPABASE_URL?: string;
-  readonly VITE_SUPABASE_ANON_KEY?: string;
+  readonly VITE_NEON_AUTH_URL?: string;
+  readonly VITE_NEON_DATA_API_URL?: string;
 }
 
 interface ImportMeta {
@@ -128,7 +127,21 @@ interface TemplateRecord {
   commentLink?: string;
   /** Paragraph tab: optional per-profile output folder (absolute path). */
   outputDir?: string;
+  /** Videos tab defaults applied when this profile is selected. */
+  video?: VideoProfileSettings;
   createdAt: string;
+}
+
+interface VideoProfileSettings {
+  quality: number;
+  /** 0 = keep source size. */
+  maxHeight: number;
+  mute: boolean;
+  qrEnabled: boolean;
+  qrLink: string;
+  qrSeconds: number;
+  /** Bottom caption on the video (not on the QR end card), e.g. "Scan this QR now". */
+  caption: string;
 }
 
 interface AiProvider {
@@ -174,7 +187,30 @@ interface Window {
   nativeAPI: {
     getDeviceId: () => Promise<string>;
     getDeviceName: () => Promise<string>;
+    /** Starts a one-shot 127.0.0.1 listener for the OAuth redirect; resolves to its port. */
+    authOauthListen: () => Promise<number>;
+    /** Fires with the Neon Auth session verifier when the system browser completes OAuth. */
+    onOauthVerifier: (cb: (verifier: string) => void) => () => void;
     openFiles: () => Promise<string[]>;
+    /** Videos tab: pick video files / a folder; drops are expanded to the videos inside. */
+    openVideos: () => Promise<string[]>;
+    openVideoFolder: () => Promise<string[]>;
+    expandVideoPaths: (paths: string[]) => Promise<string[]>;
+    /** Videos tab: re-encode one video to MP4. Progress arrives via onConvertProgress; cancel with cancelConvert. */
+    convertVideo: (
+      jobId: string,
+      options: {
+        input: string;
+        outputDir?: string;
+        quality?: number;
+        maxHeight?: number;
+        mute?: boolean;
+        encoder?: string;
+        qrLink?: string;
+        qrSeconds?: number;
+        captionImage?: string;
+      },
+    ) => Promise<{ ok: boolean; outputPath?: string; outputSizeBytes?: number; error?: string }>;
     openFolder: () => Promise<string[]>;
     pickFolder: (defaultPath?: string) => Promise<string>;
     /** Drag-and-drop: keeps image paths, expands folders to the images inside (recursive). */

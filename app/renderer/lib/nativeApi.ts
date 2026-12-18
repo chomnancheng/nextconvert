@@ -12,6 +12,23 @@ type NativeAPI = Window["nativeAPI"];
 const nativeAPI: NativeAPI = {
   getDeviceId: () => invoke("device_get_id"),
   getDeviceName: () => invoke("device_get_name"),
+  authOauthListen: () => invoke("auth_oauth_listen"),
+  onOauthVerifier: (cb) => {
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen<string>("auth:oauth-verifier", (e) => cb(e.payload)).then((fn) => {
+      if (disposed) fn();
+      else unlisten = fn;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  },
+  openVideos: () => invoke("dialog_open_videos"),
+  openVideoFolder: () => invoke("dialog_open_video_folder"),
+  expandVideoPaths: (paths) => invoke("files_expand_video_paths", { paths }),
+  convertVideo: (jobId, options) => invoke("video_convert_run", { jobId, options }),
   openFiles: () => invoke("dialog_open_files"),
   openFolder: () => invoke("dialog_open_folder"),
   pickFolder: (defaultPath) => invoke("dialog_pick_folder", { defaultPath: defaultPath ?? null }),

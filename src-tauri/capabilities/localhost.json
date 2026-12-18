@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "localhost",
-  "description": "Production renderer is served from http://localhost:<port> (tauri-plugin-localhost) so Clerk gets an http origin",
+  "description": "Production renderer is served from http://localhost:<port> (tauri-plugin-localhost) so Neon Auth gets an http origin",
   "windows": [
     "main"
   ],

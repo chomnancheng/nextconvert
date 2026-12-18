@@ -1,6 +1,5 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
-import { ClerkProvider } from "@clerk/react";
 import App from "./App";
 import { installNativeAPI } from "./lib/nativeApi";
 import "./globals.css";
@@ -19,18 +18,9 @@ if (!installNativeAPI()) {
     "(Tauri) instead of opening the Vite URL in a browser." +
     "</p></div>";
 } else {
-  const clerkKey = import.meta.env.VITE_CLERK_PUBLISHABLE_KEY?.trim();
-  const appUrl = window.location.href.split("#")[0];
-  const app = <App />;
   ReactDOM.createRoot(rootEl).render(
     <React.StrictMode>
-      {clerkKey ? (
-        <ClerkProvider afterSignOutUrl={appUrl} publishableKey={clerkKey}>
-          {app}
-        </ClerkProvider>
-      ) : (
-        app
-      )}
+      <App />
     </React.StrictMode>,
   );
 }
