@@ -5,6 +5,11 @@ description = "All NextConvert backend commands"
 permissions = [
   "allow-device-get-id",
   "allow-device-get-name",
+  "allow-auth-oauth-listen",
+  "allow-video-convert-run",
+  "allow-dialog-open-videos",
+  "allow-dialog-open-video-folder",
+  "allow-files-expand-video-paths",
   "allow-dialog-open-files",
   "allow-dialog-open-folder",
   "allow-dialog-pick-folder",

@@ -19,6 +19,10 @@ pub fn is_image(path: &Path) -> bool {
     has_ext(path, IMAGE_EXTS)
 }
 
+pub fn is_video(path: &Path) -> bool {
+    has_ext(path, VIDEO_EXTS)
+}
+
 /// macOS AppleDouble sidecars (`._realname.ext`) are not real media; FFmpeg fails on them.
 fn is_apple_double(name: &std::ffi::OsStr) -> bool {
     name.to_string_lossy().starts_with("._")
@@ -39,6 +43,25 @@ pub fn collect_images(dir: &Path, out: &mut Vec<String>) {
         if ft.is_dir() {
             collect_images(&full, out);
         } else if is_image(&full) {
+            out.push(s(full));
+        }
+    }
+}
+
+/// Recursively collects videos; skips `converted` output folders so re-dropping a folder doesn't re-queue results.
+pub fn collect_videos(dir: &Path, out: &mut Vec<String>) {
+    let Ok(rd) = std::fs::read_dir(dir) else { return };
+    for entry in rd.flatten() {
+        if is_apple_double(&entry.file_name()) {
+            continue;
+        }
+        let Ok(ft) = entry.file_type() else { continue };
+        let full = entry.path();
+        if ft.is_dir() {
+            if entry.file_name() != "converted" {
+                collect_videos(&full, out);
+            }
+        } else if is_video(&full) {
             out.push(s(full));
         }
     }

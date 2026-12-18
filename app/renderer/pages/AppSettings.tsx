@@ -21,7 +21,7 @@ import { useAiSettings } from "@/renderer/hooks/useAiSettings";
 export default function AppSettings() {
   return (
     <ScrollArea className="h-full flex-1">
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-8 px-8 pb-16 pt-8">
+      <div className="flex w-full flex-col gap-8 px-8 pb-16 pt-8">
         <header>
           <h1 className="text-[20px] font-semibold tracking-tight">Settings</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useAuth, useUser } from "@clerk/react";
+import { neon } from "@/renderer/lib/neon";
 
 export type DeviceCheckStatus =
   | "idle"
@@ -7,66 +7,42 @@ export type DeviceCheckStatus =
   | "allowed"
   | "not_activated"
   | "device_limit_reached"
-  | "not_configured"
   | "error";
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.trim();
-const supabaseAnonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim();
-const deviceCheckEnabled = Boolean(supabaseUrl && supabaseAnonKey);
-
-export function useDeviceCheck() {
-  const { getToken } = useAuth();
-  const { isSignedIn, isLoaded } = useUser();
+/** Registers/verifies this machine via the `check_device` SQL function (see docs/neon_activation.sql). */
+export function useDeviceCheck(userId: string | undefined) {
   const [status, setStatus] = useState<DeviceCheckStatus>("idle");
   const [isAdmin, setIsAdmin] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
 
   useEffect(() => {
-    if (!isLoaded || !isSignedIn) {
+    if (!userId) {
       setStatus("idle");
       return;
     }
-
-    if (!deviceCheckEnabled) {
-      setStatus("not_configured");
-      return;
-    }
-
     let cancelled = false;
 
     const run = async () => {
       setStatus("checking");
       try {
-        const token = await getToken();
-        if (!token) { if (!cancelled) setStatus("error"); return; }
-
         const [deviceId, deviceName] = await Promise.all([
           window.nativeAPI.getDeviceId(),
           window.nativeAPI.getDeviceName(),
         ]);
-
-        const res = await fetch(`${supabaseUrl}/functions/v1/check-device`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${token}`,
-            apikey: supabaseAnonKey!,
-          },
-          body: JSON.stringify({ deviceId, deviceName }),
+        const { data, error } = await neon.rpc("check_device", {
+          p_device_id: deviceId,
+          p_device_name: deviceName,
         });
-
         if (cancelled) return;
+        if (error || !data) { setStatus("error"); return; }
 
-        if (!res.ok) { setStatus("error"); return; }
-
-        const data = (await res.json()) as { allowed: boolean; reason?: string; is_admin?: boolean };
-
-        if (data.allowed) {
-          setIsAdmin(data.is_admin ?? false);
+        const res = data as { allowed: boolean; reason?: string; is_admin?: boolean };
+        if (res.allowed) {
+          setIsAdmin(res.is_admin ?? false);
           setStatus("allowed");
-        } else if (data.reason === "not_activated") {
+        } else if (res.reason === "not_activated") {
           setStatus("not_activated");
-        } else if (data.reason === "device_limit_reached") {
+        } else if (res.reason === "device_limit_reached") {
           setStatus("device_limit_reached");
         } else {
           setStatus("error");
@@ -78,7 +54,7 @@ export function useDeviceCheck() {
 
     void run();
     return () => { cancelled = true; };
-  }, [isLoaded, isSignedIn, getToken, retryCount]);
+  }, [userId, retryCount]);
 
   return { status, isAdmin, retry: () => setRetryCount((c) => c + 1) };
 }
