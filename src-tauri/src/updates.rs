@@ -11,7 +11,7 @@ const GITHUB_REPO: &str = "nextconvert";
 const UA: &str = "nextconvert-updater";
 /// Written by `.github/workflows/build-desktop.yml` (job `publish-bucket`) after the installers are uploaded.
 const BUCKET_MANIFEST_URL: &str =
-    "https://br-aged-tooth-bi13xagw.storage.c-5.ap-southeast-1.aws.neon.tech/next-convert/nextconvert/latest.json";
+    "https://br-noisy-mud-bi1l9c69.storage.c-5.ap-southeast-1.aws.neon.tech/release/nextconvert/latest.json";
 
 /// `latest.json` in the bucket: `{ "version", "notes", "pub_date", "assets": [{ "name", "url" }] }`.
 #[derive(Debug, Deserialize)]

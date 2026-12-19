@@ -76,7 +76,7 @@ dist/           Renderer build output (gitignored)
 - `tailwind.config.ts` content glob targets `app/renderer/**/*.{ts,tsx}` — add paths here if new directories are added outside `app/renderer/`.
 - `vite.config.ts` sets `root: "app/renderer"` and `base: "./"`.
 - Bundle identifier is `com.nextconvert.desktop` (Tauri warns on IDs ending in `.app`).
-- Updates are the manual flow in `updates.rs`: it reads **`next-convert/nextconvert/latest.json`** from the Neon S3 release bucket (public read; `{version, notes, pub_date, assets:[{name,url}]}`; override with `NEXTCONVERT_UPDATE_URL`), falling back to GitHub Releases. Versions restarted at **1.0.0** (must stay above 0.1.23 so old installs see updates). `choose_asset` accepts Tauri (`_aarch64.dmg`, `_x64.dmg`, `-setup.exe`) and legacy `-arm64.dmg` names.
+- Updates are the manual flow in `updates.rs`: it reads **`release/nextconvert/latest.json`** from the Neon S3 release bucket (public read; `{version, notes, pub_date, assets:[{name,url}]}`; override with `NEXTCONVERT_UPDATE_URL`), falling back to GitHub Releases. Versions restarted at **1.0.0** (must stay above 0.1.23 so old installs see updates). `choose_asset` accepts Tauri (`_aarch64.dmg`, `_x64.dmg`, `-setup.exe`) and legacy `-arm64.dmg` names.
 
 ## Platform / CI
 

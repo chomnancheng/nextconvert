@@ -110,7 +110,7 @@ jobs:
       AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
       AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
       AWS_REGION: ${{ secrets.AWS_REGION }}
-      S3_BUCKET: ${{ vars.S3_BUCKET || 'next-convert' }}
+      S3_BUCKET: ${{ vars.S3_BUCKET || 'release' }}
       S3_PREFIX: nextconvert
       # Newer AWS CLIs send checksum headers some S3-compatible stores reject.
       AWS_REQUEST_CHECKSUM_CALCULATION: when_required
