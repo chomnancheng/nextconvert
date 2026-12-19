@@ -97,7 +97,11 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          files: release-assets/*
+          fail_on_unmatched_files: true
+          # Artifacts keep their bundle/dmg and bundle/nsis subfolders.
+          files: |
+            release-assets/**/*.dmg
+            release-assets/**/*.exe
           generate_release_notes: true
 
   publish-bucket:
@@ -130,7 +134,10 @@ jobs:
           version="${GITHUB_REF_NAME#v}"
           base="${AWS_ENDPOINT_URL_S3%/}/${S3_BUCKET}/${S3_PREFIX}/${version}"
           assets='[]'
-          for f in release-assets/*; do
+          # Artifacts keep their dmg/ and nsis/ subfolders: collect the installers at any depth.
+          mapfile -t files < <(find release-assets -type f \( -name '*.dmg' -o -name '*.exe' \) | sort)
+          if [ "${#files[@]}" -eq 0 ]; then echo "::error::No installers found"; find release-assets; exit 1; fi
+          for f in "${files[@]}"; do
             name="$(basename "$f")"
             aws s3 cp "$f" "s3://${S3_BUCKET}/${S3_PREFIX}/${version}/${name}" --no-progress
             url="${base}/$(jq -rn --arg n "$name" '$n|@uri')"
