@@ -1,6 +1,6 @@
 import { createContext, useContext } from "react";
 
-export type AppPage = "reel-stories" | "ai-reels" | "videos" | "settings" | "profile" | "accounts" | "layouts" | "writing-styles";
+export type AppPage = "reel-stories" | "ai-reels" | "videos" | "settings" | "profile" | "accounts" | "layouts" | "writing-styles" | "admin";
 export type SettingsSection = "ai" | "about";
 
 export interface AppNav {

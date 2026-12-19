@@ -39,7 +39,7 @@ Requires a Rust toolchain (`rustup`). `vite build` fails without `VITE_NEON_AUTH
 
 - Client: `app/renderer/lib/neon.ts` (`@neondatabase/neon-js`, React adapter). Sign-in UI: `components/AuthScreen.tsx` (email/password + Google). Gate: `components/DeviceGate.tsx` + `hooks/useDeviceCheck.ts`.
 - Activation is enforced server-side by the `check_device` SQL function (`docs/neon_activation.sql`): account must be `activated`, and each machine (`deviceId` from the store) counts against `max_devices`. Clients can only read their own `profiles`/`devices` rows (RLS); all writes go through `SECURITY DEFINER` functions.
-- Admin (Neon SQL Editor): `update public.profiles set activated = true where email = '...';` / `set max_devices = N`.
+- Admin: in-app **Admin page** (`pages/Admin.tsx`, `hooks/useAdminUsers.ts`, title-bar shield button, `AppPage` `"admin"`) — shown only when `check_device` returns `is_admin`. It lists every Neon Auth (Better Auth) user from `neon_auth."user"` joined with `profiles`/`devices`: Activate / Block, device limit, remove device. All through `SECURITY DEFINER` functions in **`docs/neon_admin.sql`** (`admin_list_users`, `admin_update_user`, `admin_remove_device`) that raise `forbidden` unless the caller is admin — run that file once in the Neon SQL Editor. Granting admin stays SQL-only: `update public.profiles set is_admin = true where email = '...';`.
 
 ## Videos tab (video → MP4)
 

@@ -67,7 +67,7 @@ function DeviceLimitScreen({ retry }: { retry: () => void }) {
 }
 
 export default function DeviceGate({ userId, children }: { userId: string; children: (isAdmin: boolean) => React.ReactNode }) {
-  const { status, isAdmin, retry } = useDeviceCheck(userId);
+  const { status, isAdmin, errorDetail, retry } = useDeviceCheck(userId);
 
   if (status === "allowed") return <>{children(isAdmin)}</>;
 
@@ -111,6 +111,11 @@ export default function DeviceGate({ userId, children }: { userId: string; child
         <p className="text-sm text-muted-foreground">
           Failed to reach the access verification service. Check your internet connection and try again.
         </p>
+        {errorDetail && (
+          <p className="select-text break-words rounded-md border border-border bg-muted/50 px-3 py-2 text-left font-mono text-[11px] text-muted-foreground">
+            {errorDetail}
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center justify-center gap-3">
         <button type="button" className={btnBase} onClick={retry}>
