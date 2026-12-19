@@ -1,4 +1,5 @@
-//! Manual GitHub-release update check / download (same flow as the Electron build).
+//! Manual update check / download: reads `latest.json` from the release bucket (S3-compatible, public read),
+//! falling back to GitHub Releases. The installer is downloaded and opened by the user (builds are unsigned).
 
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -8,10 +9,22 @@ use std::sync::LazyLock;
 const GITHUB_OWNER: &str = "chomnancheng";
 const GITHUB_REPO: &str = "nextconvert";
 const UA: &str = "nextconvert-updater";
+/// Written by `.github/workflows/build-desktop.yml` (job `publish-bucket`) after the installers are uploaded.
+const BUCKET_MANIFEST_URL: &str =
+    "https://br-aged-tooth-bi13xagw.storage.c-5.ap-southeast-1.aws.neon.tech/next-convert/nextconvert/latest.json";
+
+/// `latest.json` in the bucket: `{ "version", "notes", "pub_date", "assets": [{ "name", "url" }] }`.
+#[derive(Debug, Deserialize)]
+struct BucketManifest {
+    version: String,
+    #[serde(default)]
+    assets: Vec<ReleaseAsset>,
+}
 
 #[derive(Debug, Deserialize)]
 struct ReleaseAsset {
     name: String,
+    #[serde(alias = "url")]
     browser_download_url: String,
 }
 
@@ -137,6 +150,36 @@ async fn fetch_latest_release() -> Result<GithubRelease, String> {
     }
 }
 
+fn manifest_url() -> String {
+    std::env::var("NEXTCONVERT_UPDATE_URL").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| BUCKET_MANIFEST_URL.into())
+}
+
+async fn fetch_bucket_release() -> Result<GithubRelease, String> {
+    let res = client(true)
+        .map_err(|e| e.to_string())?
+        .get(manifest_url())
+        .header("Cache-Control", "no-cache")
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !res.status().is_success() {
+        return Err(format!("Update manifest returned {}.", res.status().as_u16()));
+    }
+    let m: BucketManifest = res.json().await.map_err(|_| "Failed to parse update manifest.".to_string())?;
+    if m.assets.is_empty() {
+        return Err("Update manifest has no installers.".into());
+    }
+    Ok(GithubRelease { tag_name: m.version, assets: m.assets })
+}
+
+/// Bucket first (no rate limits, the primary release channel); GitHub when it is unreachable or empty.
+async fn fetch_latest() -> Result<GithubRelease, String> {
+    match fetch_bucket_release().await {
+        Ok(r) if choose_asset(&r.assets).is_some() => Ok(r),
+        _ => fetch_latest_release().await,
+    }
+}
+
 /// Picks the installer for this OS/arch. Accepts Tauri (`_aarch64.dmg`, `_x64.dmg`,
 /// `-setup.exe`) and legacy electron-builder (`-arm64.dmg`) names.
 fn choose_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
@@ -155,7 +198,7 @@ fn choose_asset(assets: &[ReleaseAsset]) -> Option<&ReleaseAsset> {
 }
 
 pub async fn check(current_version: String) -> UpdateCheckResult {
-    match fetch_latest_release().await {
+    match fetch_latest().await {
         Ok(latest) => {
             // Prefer version from the downloadable installer name to avoid loops when tag and app drift.
             let latest_version = choose_asset(&latest.assets)
@@ -196,7 +239,7 @@ async fn download_file(url: &str, dest: &Path) -> Result<(), String> {
 /// Downloads the installer into `~/Downloads/NextConvert-updates`; returns its path.
 pub async fn download_latest(current_version: &str, home: &Path) -> UpdateDownloadResult {
     let fail = |e: String| UpdateDownloadResult { ok: false, error: Some(e), ..Default::default() };
-    let latest = match fetch_latest_release().await {
+    let latest = match fetch_latest().await {
         Ok(l) => l,
         Err(e) => return fail(e),
     };
@@ -240,5 +283,20 @@ mod tests {
         assert!(!is_version_newer("v0.1.23", "0.1.23"));
         assert!(is_version_newer("1.0", "0.9.9"));
         assert_eq!(version_from_asset_name("nextconvert_0.1.24_aarch64.dmg").as_deref(), Some("0.1.24"));
+    }
+
+    #[test]
+    fn bucket_manifest() {
+        let m: BucketManifest = serde_json::from_str(
+            r#"{"version":"1.0.0","notes":"x","pub_date":"2026-12-19T00:00:00Z","assets":[
+                {"name":"nextconvert_1.0.0_aarch64.dmg","url":"https://e/next-convert/nextconvert/1.0.0/nextconvert_1.0.0_aarch64.dmg"},
+                {"name":"nextconvert_1.0.0_x64.dmg","url":"https://e/x64.dmg"},
+                {"name":"nextconvert_1.0.0_x64-setup.exe","url":"https://e/setup.exe"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(m.version, "1.0.0");
+        let a = choose_asset(&m.assets).expect("an installer for this platform");
+        assert_eq!(version_from_asset_name(&a.name).as_deref(), Some("1.0.0"));
+        assert!(is_version_newer("1.0.0", "0.1.23"));
     }
 }

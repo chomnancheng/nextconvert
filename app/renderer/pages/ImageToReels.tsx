@@ -20,6 +20,8 @@ import {
   SelectValue,
 } from "@/renderer/components/ui/select";
 import { FolderOpen, Images, Pencil, Plus, Type } from "lucide-react";
+import { useAccountSettings } from "@/renderer/hooks/useAccountSettings";
+import { useAppNav } from "@/renderer/lib/appNav";
 
 export type ReelStoryMode = "images" | "paragraph";
 
@@ -63,6 +65,15 @@ export default function ImageToReels({
   const selectedTemplate = useMemo(
     () => templates.find((t) => t.id === selectedTemplateId) ?? null,
     [templates, selectedTemplateId],
+  );
+
+  // The sidebar follows the account of the visible mode (By Images profile, or the one picked in By Paragraph).
+  const { page } = useAppNav();
+  const [paragraphAccount, setParagraphAccount] = useState<Template | null>(null);
+  const accountSettings = useAccountSettings(
+    workMode === "images" ? selectedTemplate : paragraphAccount,
+    settingsApi,
+    page === "reel-stories",
   );
 
   const openNewModal = useCallback(() => { setEditingTemplate(null); setProfileModalOpen(true); }, []);
@@ -181,7 +192,7 @@ export default function ImageToReels({
       <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
         <div className="flex shrink-0 items-end justify-between gap-4 px-6 pb-4 pt-5">
           <div className="min-w-0">
-            <h1 className="text-[17px] font-semibold tracking-tight">Reel Stories</h1>
+            <h1 className="text-[17px] font-semibold tracking-tight">Image to Reels</h1>
             <p className="mt-0.5 text-[13px] text-muted-foreground">
               {imagesMode
                 ? "Turn photos into vertical videos — one image, one MP4."
@@ -318,7 +329,7 @@ export default function ImageToReels({
           </>
         ) : isAdmin ? (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-6">
-            <ParagraphTab settings={settings} />
+            <ParagraphTab settings={settings} onAccountChange={setParagraphAccount} />
           </div>
         ) : null}
       </div>
@@ -343,6 +354,7 @@ export default function ImageToReels({
             onResetDefaults={resetSettings}
             encoderOptions={encoders}
             disabled={isLocked}
+            account={accountSettings}
           />
         </ScrollArea>
       </aside>

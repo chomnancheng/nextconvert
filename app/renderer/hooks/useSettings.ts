@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -131,12 +131,78 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 // ---------------------------------------------------------------------------
+// Per-account sidebar settings
+// ---------------------------------------------------------------------------
+
+/**
+ * The settings-sidebar values an account (Template.reelSettings) can carry. Excludes the output folder
+ * (accounts have their own `outputDir`) and machine-specific options (encoder, parallel jobs).
+ */
+export interface ProfileReelSettings {
+  preset: SizePreset;
+  customWidth: number;
+  customHeight: number;
+  duration: number;
+  quality: number;
+  photoFit: PhotoFitMode;
+  watermark: WatermarkSettings;
+  music: Pick<MusicSettings, "enabled" | "folderPath" | "volume">;
+  videoBg: Pick<VideoBgSettings, "enabled" | "folderPath" | "overlayColor" | "overlayOpacity" | "overlayImageMaxPercent">;
+  metadata: MetadataSettings;
+}
+
+export function pickProfileSettings(s: Settings): ProfileReelSettings {
+  return {
+    preset: s.preset,
+    customWidth: s.customWidth,
+    customHeight: s.customHeight,
+    duration: s.duration,
+    quality: s.quality,
+    photoFit: s.photoFit,
+    watermark: { ...s.watermark },
+    music: { enabled: s.music.enabled, folderPath: s.music.folderPath, volume: s.music.volume },
+    videoBg: {
+      enabled: s.videoBg.enabled,
+      folderPath: s.videoBg.folderPath,
+      overlayColor: s.videoBg.overlayColor,
+      overlayOpacity: s.videoBg.overlayOpacity,
+      overlayImageMaxPercent: s.videoBg.overlayImageMaxPercent,
+    },
+    metadata: { ...s.metadata },
+  };
+}
+
+/** True when the sidebar currently shows exactly the account's saved settings. */
+export function profileSettingsMatch(s: Settings, p: ProfileReelSettings): boolean {
+  return JSON.stringify(pickProfileSettings(s)) === JSON.stringify(pickProfileSettings(applyTo(s, p)));
+}
+
+function applyTo(s: Settings, p: ProfileReelSettings): Settings {
+  return {
+    ...s,
+    preset: p.preset ?? s.preset,
+    customWidth: p.customWidth ?? s.customWidth,
+    customHeight: p.customHeight ?? s.customHeight,
+    duration: p.duration ?? s.duration,
+    quality: p.quality ?? s.quality,
+    photoFit: p.photoFit ?? s.photoFit,
+    watermark: { ...s.watermark, ...p.watermark },
+    // An account saved without a folder keeps the current one (there is no "forget folder" in the store).
+    music: { ...s.music, ...p.music, folderPath: p.music?.folderPath || s.music.folderPath },
+    videoBg: { ...s.videoBg, ...p.videoBg, folderPath: p.videoBg?.folderPath || s.videoBg.folderPath },
+    metadata: { ...s.metadata, ...p.metadata },
+  };
+}
+
+// ---------------------------------------------------------------------------
 // Hook
 // ---------------------------------------------------------------------------
 
 export function useSettings() {
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [encoders, setEncoders] = useState<EncoderOption[]>([
     { value: "auto", label: "Auto (recommended)" },
     { value: "cpu", label: "CPU (libx264)" },
@@ -303,6 +369,35 @@ export function useSettings() {
     updateSettings((s) => ({ ...s, concurrentJobs: v }));
   }, [updateSettings]);
 
+  /** Loads an account's saved sidebar settings (rescans music / B-roll folders that changed). */
+  const applyProfileSettings = useCallback((p: ProfileReelSettings) => {
+    const prev = settingsRef.current;
+    const next = applyTo(prev, p);
+    const musicChanged = next.music.folderPath !== prev.music.folderPath;
+    const videoBgChanged = next.videoBg.folderPath !== prev.videoBg.folderPath;
+    updateSettings(() => ({
+      ...next,
+      music: musicChanged ? { ...next.music, files: [], fileCount: 0 } : next.music,
+      videoBg: videoBgChanged ? { ...next.videoBg, files: [], fileCount: 0, totalFiles: 0 } : next.videoBg,
+    }));
+    void window.nativeAPI.saveMusicEnabled(next.music.enabled).catch(() => {});
+    void window.nativeAPI.saveVideoBgEnabled(next.videoBg.enabled).catch(() => {});
+    if (musicChanged && next.music.folderPath) {
+      window.nativeAPI.scanMusicFolder(next.music.folderPath).then((r) => {
+        setSettings((cur) => ({ ...cur, music: { ...cur.music, files: r.files, fileCount: r.count } }));
+      }).catch(() => {});
+    }
+    if (videoBgChanged && next.videoBg.folderPath) {
+      window.nativeAPI.scanVideoBgFolder(next.videoBg.folderPath).then((r) => {
+        const x = r as typeof r & { folderPath?: string; totalFiles?: number };
+        setSettings((cur) => ({
+          ...cur,
+          videoBg: { ...cur.videoBg, folderPath: x.folderPath ?? cur.videoBg.folderPath, files: r.files, fileCount: r.count, totalFiles: x.totalFiles ?? r.count },
+        }));
+      }).catch(() => {});
+    }
+  }, [updateSettings]);
+
   const reset = useCallback(() => {
     void window.nativeAPI.resetSettingsDefaults().catch(() => {
       // Fallback for older main process versions.
@@ -329,6 +424,7 @@ export function useSettings() {
     setEncoder,
     setPhotoFit,
     setConcurrentJobs,
+    applyProfileSettings,
     reset,
   };
 }

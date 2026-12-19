@@ -44,6 +44,8 @@ interface ParagraphTabProps {
    * "ai-reels" (AI Reels tab): AI only with a topic, and its own reel length (59s or custom).
    */
   variant?: "paragraph" | "ai-reels";
+  /** Reports the selected account (the page maps it to the settings sidebar). */
+  onAccountChange?: (account: Template | null) => void;
 }
 
 function getPresetDims(
@@ -56,7 +58,7 @@ function getPresetDims(
   return { width: 1080, height: 1920 };
 }
 
-export default function ParagraphTab({ settings, variant = "paragraph" }: ParagraphTabProps) {
+export default function ParagraphTab({ settings, variant = "paragraph", onAccountChange }: ParagraphTabProps) {
   const aiReels = variant === "ai-reels";
   const { items, rawText, setRawText, importText, appendItems, updateItem, removeItem, clearAll } =
     useParagraphQueue();
@@ -214,6 +216,10 @@ export default function ParagraphTab({ settings, variant = "paragraph" }: Paragr
     [templates, selectedTemplateId],
   );
 
+  useEffect(() => {
+    onAccountChange?.(selectedTemplate);
+  }, [selectedTemplate, onAccountChange]);
+
   // An account mapped to a layout switches to it when the account is picked (or its mapping changes).
   // The layout can still be changed by hand afterwards for this tab.
   const appliedAccountLayout = useRef<string | null>(null);
@@ -319,7 +325,7 @@ export default function ParagraphTab({ settings, variant = "paragraph" }: Paragr
   return (
     <div className="flex flex-1 flex-col gap-3 overflow-hidden min-w-0">
       <ScrollArea className="flex-1 pr-2">
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-4 p-1">
 
           {/* ── Layout selector row ── */}
           <div className="flex items-center gap-2">
@@ -498,7 +504,7 @@ export default function ParagraphTab({ settings, variant = "paragraph" }: Paragr
               disabled={isLocked}
             />
           ) : (
-            <AIGeneratePanel onGenerate={appendItems} disabled={isLocked} withTopic={aiReels} withLength={aiReels} />
+            <AIGeneratePanel onGenerate={appendItems} disabled={isLocked} withTopic={aiReels} withLength={aiReels} account={selectedTemplate} />
           )}
 
           {/* ── Queue list ── */}

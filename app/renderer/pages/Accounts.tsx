@@ -15,6 +15,7 @@ import { ScrollArea } from "@/renderer/components/ui/scroll-area";
 import AccountSheet from "@/renderer/components/AccountSheet";
 import { useTemplates } from "@/renderer/features/paragraph-tab/hooks/useTemplates";
 import { useLayoutTemplates } from "@/renderer/features/paragraph-tab/hooks/useLayoutTemplates";
+import { useWritingStyles } from "@/renderer/features/paragraph-tab/hooks/useWritingStyles";
 import AccountLayoutPreview from "@/renderer/features/paragraph-tab/components/AccountLayoutPreview";
 import type { Template } from "@/renderer/features/paragraph-tab/types";
 
@@ -46,6 +47,7 @@ export default function Accounts() {
   const [sorting, setSorting] = useState<SortingState>([{ id: "createdAt", desc: true }]);
   const [filter, setFilter] = useState("");
   const { templates: layouts } = useLayoutTemplates();
+  const { styles } = useWritingStyles();
 
   const openNew = () => { setEditing(null); setSheetOpen(true); };
   const openEdit = (t: Template) => { setEditing(t); setSheetOpen(true); };
@@ -79,6 +81,15 @@ export default function Accounts() {
               <span className="truncate">{layout.name}</span>
             </div>
           );
+        },
+      },
+      {
+        id: "writingStyle",
+        header: "Writing style",
+        accessorFn: (t) => styles.find((st) => st.id === t.writingStyleId)?.name ?? "",
+        cell: ({ getValue }) => {
+          const v = getValue<string>();
+          return v ? <span className="block max-w-[180px] truncate">{v}</span> : <span className="text-muted-foreground">Any</span>;
         },
       },
       {
@@ -137,7 +148,7 @@ export default function Accounts() {
         },
       },
     ],
-    [pendingDelete, deleteTemplate, layouts],
+    [pendingDelete, deleteTemplate, layouts, styles],
   );
 
   const table = useReactTable({
@@ -161,7 +172,7 @@ export default function Accounts() {
           <div>
             <h1 className="text-[20px] font-semibold tracking-tight">Accounts</h1>
             <p className="mt-1 text-[13px] text-muted-foreground">
-              Pages and profiles you convert for. Each sets the name, photo, layout and output folder used in Reel Stories and AI Reels.
+              Pages and profiles you convert for. Each sets the name, photo, layout and output folder used in Image to Reels and AI Reels.
             </p>
           </div>
           <button

@@ -23,12 +23,25 @@ import {
   SelectValue,
 } from "@/renderer/components/ui/select";
 import { useLayoutTemplates, layoutGroup } from "@/renderer/features/paragraph-tab/hooks/useLayoutTemplates";
+import { useWritingStyles } from "@/renderer/features/paragraph-tab/hooks/useWritingStyles";
 import AccountLayoutPreview from "@/renderer/features/paragraph-tab/components/AccountLayoutPreview";
 import { DEFAULT_VIDEO_SETTINGS, qrLinkMissing } from "@/renderer/lib/videoSettings";
 
 export type AccountInput = Omit<Template, "id" | "createdAt" | "postDate">;
 
 const NO_LAYOUT = "__none";
+const NO_STYLE = "__none";
+
+/** Last sample post generated for a style on the Writing Styles page, as plain text. */
+function styleSampleText(styleId: string): string {
+  try {
+    const all = JSON.parse(localStorage.getItem("writing-style-samples") ?? "{}") as Record<string, { text?: string }>;
+    const html = all[styleId]?.text ?? "";
+    return html ? new DOMParser().parseFromString(html, "text/html").body.textContent?.trim() ?? "" : "";
+  } catch {
+    return "";
+  }
+}
 const LAYOUT_GROUPS = [
   { id: "social", title: "Social posts" },
   { id: "style", title: "Styles" },
@@ -42,6 +55,7 @@ interface FormState {
   readMoreText: string;
   outputDir: string;
   layoutId: string;
+  writingStyleId: string;
   video: VideoProfileSettings;
 }
 
@@ -51,6 +65,7 @@ const EMPTY: FormState = {
   readMoreText: "Link read more at comment",
   outputDir: "",
   layoutId: "",
+  writingStyleId: "",
   video: DEFAULT_VIDEO_SETTINGS,
 };
 
@@ -74,6 +89,7 @@ export default function AccountSheet({
   const [form, setForm] = useState<FormState>(EMPTY);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const { templates: layouts } = useLayoutTemplates();
+  const { styles } = useWritingStyles();
 
   useEffect(() => {
     if (!open) return;
@@ -86,6 +102,7 @@ export default function AccountSheet({
             readMoreText: account.readMoreText,
             outputDir: account.outputDir ?? "",
             layoutId: account.layoutId ?? "",
+            writingStyleId: account.writingStyleId ?? "",
             video: { ...DEFAULT_VIDEO_SETTINGS, ...account.video },
           }
         : EMPTY,
@@ -114,6 +131,7 @@ export default function AccountSheet({
       readMoreText: form.readMoreText,
       outputDir: form.outputDir.trim(),
       layoutId: layouts.some((l) => l.id === form.layoutId) ? form.layoutId : undefined,
+      writingStyleId: styles.some((st) => st.id === form.writingStyleId) ? form.writingStyleId : undefined,
       video: form.video,
     });
   };
@@ -198,6 +216,41 @@ export default function AccountSheet({
             </div>
 
             <div className="flex flex-col gap-1.5">
+              <Label htmlFor="acc-style">Writing style</Label>
+              <Select
+                value={styles.some((st) => st.id === form.writingStyleId) ? form.writingStyleId : NO_STYLE}
+                onValueChange={(v) => set("writingStyleId", v === NO_STYLE ? "" : v)}
+              >
+                <SelectTrigger id="acc-style" className="h-9 text-[13px]">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NO_STYLE} className="text-[13px]">No fixed writing style</SelectItem>
+                  {styles.length > 0 && <SelectSeparator />}
+                  {styles.map((st) => (
+                    <SelectItem key={st.id} value={st.id} className="text-[13px]">{st.name}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <p className="text-[11px] text-muted-foreground">
+                Picked automatically for AI generation on AI Reels and By Paragraph when you select this account.
+              </p>
+              {(() => {
+                if (!styles.some((st) => st.id === form.writingStyleId)) return null;
+                const sample = styleSampleText(form.writingStyleId);
+                return (
+                  <div className="mt-1 rounded-lg border border-border bg-muted/40 px-3 py-2 text-[11px] leading-relaxed">
+                    {sample ? (
+                      <p className="line-clamp-5 whitespace-pre-line text-foreground/80">{sample}</p>
+                    ) : (
+                      <p className="text-muted-foreground">No sample yet — generate one on the Writing Styles page.</p>
+                    )}
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="flex flex-col gap-1.5">
               <Label htmlFor="acc-out">Output folder (optional)</Label>
               <div className="flex gap-1.5">
                 <Input id="acc-out" value={form.outputDir} onChange={(e) => set("outputDir", e.target.value)} placeholder="Uses Settings → Output when empty" className="font-mono text-[11px]" />
@@ -206,14 +259,14 @@ export default function AccountSheet({
                 </button>
               </div>
               <p className="text-[11px] text-muted-foreground">
-                When set, Reel Stories videos for this account save directly in this folder.
+                When set, Image to Reels videos for this account save directly in this folder.
               </p>
             </div>
 
             <div className="flex flex-col gap-3 border-t border-border pt-5">
               <div>
                 <h3 className="text-[13px] font-semibold">Video defaults</h3>
-                <p className="text-[11px] text-muted-foreground">Auto-filled on the Videos tab when you select this account.</p>
+                <p className="text-[11px] text-muted-foreground">Auto-filled on the Video Converter tab when you select this account.</p>
               </div>
               <VideoSettingsFields value={form.video} onChange={(video) => set("video", video)} />
             </div>

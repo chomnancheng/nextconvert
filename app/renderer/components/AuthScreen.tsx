@@ -89,7 +89,7 @@ export default function AuthScreen() {
       <div className="max-w-md space-y-1.5">
         <h1 className="text-xl font-semibold tracking-tight">Welcome to NextConvert</h1>
         <p className="text-sm text-muted-foreground">
-          {mode === "signin" ? "Sign in to start turning images into Reel Stories." : "Create your account."}
+          {mode === "signin" ? "Sign in to start turning images into reels." : "Create your account."}
         </p>
       </div>
       <div className="w-full max-w-xs space-y-3">

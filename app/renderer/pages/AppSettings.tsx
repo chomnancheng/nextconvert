@@ -25,7 +25,7 @@ export default function AppSettings() {
         <header>
           <h1 className="text-[20px] font-semibold tracking-tight">Settings</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
-            App-wide preferences. Video output and encoding live in the Reel Stories sidebar.
+            App-wide preferences. Video output and encoding live in the Image to Reels sidebar.
           </p>
         </header>
         <AiSection />

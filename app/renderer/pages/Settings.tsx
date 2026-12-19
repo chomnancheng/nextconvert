@@ -23,10 +23,11 @@ import type {
   MetadataSettings,
   PhotoFitMode,
 } from "@/renderer/hooks/useSettings";
-import { PRESET_LABELS, PHOTO_FIT_LABELS } from "@/renderer/hooks/useSettings";
+import { PRESET_LABELS, PHOTO_FIT_LABELS, DEFAULT_SETTINGS } from "@/renderer/hooks/useSettings";
+import type { AccountSettingsState } from "@/renderer/hooks/useAccountSettings";
 import {
   FolderOpen, Music2, Film, AlertTriangle, ChevronRight, MonitorPlay, Cpu, Stamp, FileText,
-  ChevronsDownUp, ChevronsUpDown, RotateCcw, type LucideIcon,
+  RotateCcw, UserRound, type LucideIcon,
 } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -52,6 +53,8 @@ interface SettingsPanelProps {
   disabled?: boolean;
   /** Hide the video length slider (AI Reels sets length on its own). */
   hideDuration?: boolean;
+  /** Selected account: save the sidebar to it / shows when its settings are loaded. */
+  account?: AccountSettingsState | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -81,12 +84,15 @@ function CollapseGroup({
   title,
   open,
   onToggle,
+  active = [],
   children,
 }: {
   groupId: string;
   title: string;
   open: boolean;
   onToggle: () => void;
+  /** Labels of the settings in this group that are turned on / changed; shown as a count badge. */
+  active?: string[];
   children: React.ReactNode;
 }) {
   const Icon = GROUP_ICONS[groupId as SettingsGroupId] ?? MonitorPlay;
@@ -102,6 +108,15 @@ function CollapseGroup({
       >
         <Icon className="h-4 w-4 shrink-0 text-muted-foreground group-hover:text-foreground" />
         <span className="flex-1 text-[13px] font-medium">{title}</span>
+        {active.length > 0 && (
+          <span
+            title={active.join("\n")}
+            aria-label={`${active.length} active: ${active.join(", ")}`}
+            className="inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-semibold tabular-nums text-primary-foreground"
+          >
+            {active.length}
+          </span>
+        )}
         <ChevronRight
           className={cn(
             "h-3.5 w-3.5 shrink-0 text-muted-foreground transition-transform duration-200",
@@ -169,6 +184,7 @@ export default function SettingsPanel({
   encoderOptions,
   disabled = false,
   hideDuration = false,
+  account = null,
 }: SettingsPanelProps) {
   const { watermark, music, videoBg, metadata } = settings;
 
@@ -238,6 +254,33 @@ export default function SettingsPanel({
     setOpenGroups((s) => ({ ...s, [id]: !s[id] }));
   };
 
+  const anyOpen = SETTINGS_GROUP_IDS.some((id) => openGroups[id]);
+  const D = DEFAULT_SETTINGS;
+  const activeByGroup: Record<SettingsGroupId, string[]> = {
+    "settings-output": [
+      settings.preset !== D.preset && `Size: ${PRESET_LABELS[settings.preset]}`,
+      settings.encoder !== D.encoder && `Encoder: ${encoderOptions.find((o) => o.value === settings.encoder)?.label ?? settings.encoder}`,
+      settings.outputDir && "Custom output folder",
+    ].filter(Boolean) as string[],
+    "settings-encoding": [
+      !hideDuration && settings.duration !== D.duration && `Length: ${settings.duration}s`,
+      settings.quality !== D.quality && `Quality: ${settings.quality}`,
+      settings.photoFit !== D.photoFit && `Picture layout: ${PHOTO_FIT_LABELS[settings.photoFit]}`,
+      settings.concurrentJobs !== D.concurrentJobs && `Parallel conversions: ${settings.concurrentJobs}`,
+    ].filter(Boolean) as string[],
+    "settings-audio-visual": [
+      music.enabled && "Music",
+      videoBg.enabled && "Video background",
+      videoBg.enabled && videoBg.overlayOpacity > 0 && "Color overlay",
+    ].filter(Boolean) as string[],
+    "settings-watermark": watermark.enabled ? [`Watermark (${watermark.type})`] : [],
+    "settings-metadata": [
+      metadata.title.trim() && "Title",
+      metadata.author.trim() && "Author",
+      metadata.description.trim() && "Description",
+    ].filter(Boolean) as string[],
+  };
+
   const collapseAllGroups = () => {
     setOpenGroups(Object.fromEntries(SETTINGS_GROUP_IDS.map((id) => [id, false])) as Record<SettingsGroupId, boolean>);
   };
@@ -254,26 +297,54 @@ export default function SettingsPanel({
         </div>
         <button
           type="button"
-          disabled={disabled}
-          onClick={collapseAllGroups}
-          title="Collapse all"
-          className="btn-ghost btn-icon h-7 w-7"
+          onClick={anyOpen ? collapseAllGroups : expandAllGroups}
+          aria-expanded={anyOpen}
+          className="btn-ghost h-7 px-2 text-xs"
         >
-          <ChevronsDownUp className="h-3.5 w-3.5" />
-        </button>
-        <button
-          type="button"
-          disabled={disabled}
-          onClick={expandAllGroups}
-          title="Expand all"
-          className="btn-ghost btn-icon h-7 w-7"
-        >
-          <ChevronsUpDown className="h-3.5 w-3.5" />
+          {anyOpen ? "Collapse all" : "Expand all"}
         </button>
       </div>
 
+      {account && (
+        <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+          <UserRound className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[12px] font-medium" title={account.name}>{account.name}</p>
+            <p className="text-[10px] text-muted-foreground">
+              {!account.hasSettings
+                ? "No saved settings — uses these"
+                : account.matches
+                  ? "Account's settings loaded"
+                  : "Changed from account's settings"}
+            </p>
+          </div>
+          {account.hasSettings && account.matches ? (
+            <button
+              type="button"
+              onClick={account.clear}
+              disabled={disabled}
+              title="Stop loading saved settings for this account"
+              className="btn-ghost h-7 px-2 text-[11px] text-muted-foreground"
+            >
+              Unlink
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={account.save}
+              disabled={disabled}
+              title="Load these settings every time this account is selected"
+              className="btn-secondary h-7 px-2 text-[11px]"
+            >
+              {account.hasSettings ? "Update account" : "Save to account"}
+            </button>
+          )}
+        </div>
+      )}
+
       <CollapseGroup
         groupId="settings-output"
+        active={activeByGroup["settings-output"]}
         title="Output"
         open={openGroups["settings-output"]}
         onToggle={() => toggleGroup("settings-output")}
@@ -364,6 +435,7 @@ export default function SettingsPanel({
 
       <CollapseGroup
         groupId="settings-encoding"
+        active={activeByGroup["settings-encoding"]}
         title="Encoding"
         open={openGroups["settings-encoding"]}
         onToggle={() => toggleGroup("settings-encoding")}
@@ -446,6 +518,7 @@ export default function SettingsPanel({
 
       <CollapseGroup
         groupId="settings-audio-visual"
+        active={activeByGroup["settings-audio-visual"]}
         title="Music & video background"
         open={openGroups["settings-audio-visual"]}
         onToggle={() => toggleGroup("settings-audio-visual")}
@@ -678,6 +751,7 @@ export default function SettingsPanel({
 
       <CollapseGroup
         groupId="settings-watermark"
+        active={activeByGroup["settings-watermark"]}
         title="Watermark"
         open={openGroups["settings-watermark"]}
         onToggle={() => toggleGroup("settings-watermark")}
@@ -776,6 +850,7 @@ export default function SettingsPanel({
 
       <CollapseGroup
         groupId="settings-metadata"
+        active={activeByGroup["settings-metadata"]}
         title="Metadata"
         open={openGroups["settings-metadata"]}
         onToggle={() => toggleGroup("settings-metadata")}
