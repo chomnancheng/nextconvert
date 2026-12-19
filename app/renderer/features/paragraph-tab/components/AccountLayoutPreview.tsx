@@ -11,9 +11,14 @@ const DIMS = { width: 1080, height: 1920 };
 export default function AccountLayoutPreview({
   layout,
   account,
+  text = SAMPLE_TEXT,
+  dims = DIMS,
 }: {
   layout: LayoutTemplate;
   account: Pick<Template, "profileName" | "profileImage" | "readMoreText">;
+  /** Post HTML to show (defaults to a short sample). */
+  text?: string;
+  dims?: { width: number; height: number };
 }) {
   const [image, setImage] = useState("");
 
@@ -27,9 +32,9 @@ export default function AccountLayoutPreview({
   // Random counts / dates are fixed per layout so the preview doesn't flicker on re-render.
   const base = useMemo(() => makeTemplateValues(layout, account, "", SAMPLE_TEXT), [layout.id]);
   const values = useMemo(() => {
-    const fresh = makeTemplateValues(layout, account, image, SAMPLE_TEXT);
-    return { ...base, profileName: fresh.profileName, handle: fresh.handle, readMoreText: fresh.readMoreText, profileImage: image };
-  }, [base, layout, account, image]);
+    const fresh = makeTemplateValues(layout, account, image, text);
+    return { ...base, text: fresh.text, profileName: fresh.profileName, handle: fresh.handle, readMoreText: fresh.readMoreText, profileImage: image };
+  }, [base, layout, account, image, text]);
 
-  return <LayoutPreview html={layout.html} vars={layout.vars} values={values} dims={DIMS} overVideo={false} />;
+  return <LayoutPreview html={layout.html} vars={layout.vars} values={values} dims={dims} overVideo={false} />;
 }

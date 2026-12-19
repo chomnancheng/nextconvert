@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type FormEvent } from "react";
+import type React from "react";
 import { X, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { WritingStyle } from "../types";
@@ -14,6 +15,12 @@ interface WritingStyleFormModalProps {
   onSave: (data: Omit<WritingStyle, "id" | "createdAt">) => void;
   onDelete?: () => void;
   onClose: () => void;
+  /** Render as a full-size panel inside a page (Writing Styles page) instead of a modal. */
+  inline?: boolean;
+  /** Extra buttons shown left of Cancel / Save. */
+  footerExtra?: React.ReactNode;
+  /** Called with the unsaved form values as they change (live preview). */
+  onDraftChange?: (draft: Omit<WritingStyle, "id" | "createdAt">) => void;
 }
 
 export default function WritingStyleFormModal({
@@ -22,6 +29,9 @@ export default function WritingStyleFormModal({
   onSave,
   onDelete,
   onClose,
+  inline = false,
+  footerExtra,
+  onDraftChange,
 }: WritingStyleFormModalProps) {
   const [name, setName] = useState("");
   const [prompt, setPrompt] = useState("");
@@ -37,6 +47,10 @@ export default function WritingStyleFormModal({
       setWordCount(style?.wordCount ?? 100);
     }
   }, [open, style]);
+
+  useEffect(() => {
+    onDraftChange?.({ name, prompt, wordCount });
+  }, [name, prompt, wordCount, onDraftChange]);
 
   if (!open) return null;
 
@@ -62,28 +76,25 @@ export default function WritingStyleFormModal({
     "flex h-8 w-full rounded-md border border-border bg-background px-3 text-xs " +
     "text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring";
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden />
-
-      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-background shadow-2xl">
+  const content = (
+    <>
         {/* Header */}
         <div className="flex shrink-0 items-center justify-between border-b border-border px-5 py-4">
           <h2 className="text-sm font-semibold text-foreground">
             {style ? "Edit Writing Style" : "New Writing Style"}
           </h2>
-          <button
+          {!inline && <button
             type="button"
             onClick={onClose}
             className="flex h-6 w-6 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
             aria-label="Close"
           >
             <X className="h-4 w-4" />
-          </button>
+          </button>}
         </div>
 
         {/* Scrollable body */}
-        <form onSubmit={handleSubmit} className="flex flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-5 py-4">
 
           {/* Name + min words on one row */}
           <div className="flex gap-3">
@@ -147,7 +158,7 @@ export default function WritingStyleFormModal({
               ref={textareaRef}
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
-              rows={14}
+              rows={inline ? 18 : 14}
               spellCheck={false}
               required
               placeholder={'Generate {count} Facebook posts about... around {wordCount} words each. Separate posts with a blank line.'}
@@ -193,12 +204,14 @@ export default function WritingStyleFormModal({
             )}
 
             <div className={cn("flex gap-2", !onDelete && "ml-auto")}>
+              {footerExtra}
               <button
                 type="button"
                 onClick={onClose}
+                title={inline ? "Discard unsaved changes" : undefined}
                 className="rounded-md border border-border px-4 py-2 text-xs font-medium text-muted-foreground hover:bg-muted transition-colors"
               >
-                Cancel
+                {inline ? "Revert" : "Cancel"}
               </button>
               <button
                 type="submit"
@@ -215,6 +228,19 @@ export default function WritingStyleFormModal({
             </div>
           </div>
         </form>
+    </>
+  );
+
+  if (inline) {
+    return <div className="flex h-full min-h-0 flex-col bg-background">{content}</div>;
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onClose} aria-hidden />
+
+      <div className="relative z-10 flex max-h-[90vh] w-full max-w-2xl flex-col rounded-xl border border-border bg-background shadow-2xl">
+        {content}
       </div>
     </div>
   );

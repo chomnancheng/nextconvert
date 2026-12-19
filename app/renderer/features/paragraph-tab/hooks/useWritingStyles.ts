@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type { WritingStyle } from "../types";
 
 const STORAGE_KEY = "writing-styles";
@@ -57,12 +57,22 @@ function loadFromStorage(): WritingStyle[] {
   return seeded;
 }
 
+/** Fired after styles are saved so every mounted `useWritingStyles` (AI panels, Writing Styles page, Accounts) reloads. */
+const STYLES_CHANGED = "writing-styles:changed";
+
 function persist(styles: WritingStyle[]): void {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(styles));
+  queueMicrotask(() => window.dispatchEvent(new Event(STYLES_CHANGED)));
 }
 
 export function useWritingStyles() {
   const [styles, setStyles] = useState<WritingStyle[]>(() => loadFromStorage());
+
+  useEffect(() => {
+    const reload = () => setStyles(loadFromStorage());
+    window.addEventListener(STYLES_CHANGED, reload);
+    return () => window.removeEventListener(STYLES_CHANGED, reload);
+  }, []);
 
   const createStyle = useCallback((data: Omit<WritingStyle, "id" | "createdAt">) => {
     const created: WritingStyle = { ...data, id: makeId(), createdAt: new Date().toISOString() };

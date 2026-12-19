@@ -167,7 +167,7 @@ export default function TemplateFormModal({
               </button>
             </div>
             <p className="text-[10px] text-muted-foreground">
-              Reel Stories: when set, videos save directly in this folder (no /converted). Overrides Settings output for that tab only.
+              Image to Reels: when set, videos save directly in this folder (no /converted). Overrides Settings output for that tab only.
             </p>
           </Field>
 

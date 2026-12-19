@@ -201,7 +201,7 @@ export default function Videos() {
     <ScrollArea className="h-full flex-1">
       <div className="flex w-full flex-col gap-5 px-8 pb-16 pt-8">
         <header>
-          <h1 className="text-[20px] font-semibold tracking-tight">Videos</h1>
+          <h1 className="text-[20px] font-semibold tracking-tight">Video Converter</h1>
           <p className="mt-1 text-[13px] text-muted-foreground">
             Convert videos to MP4 (H.264 + AAC). Each video becomes one new file; originals are never changed.
           </p>

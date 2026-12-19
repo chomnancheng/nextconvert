@@ -1,5 +1,5 @@
-import { useState, useCallback } from "react";
-import { Loader2, Sparkles, AlertCircle, Pencil, Plus, Settings2 } from "lucide-react";
+import { useState, useCallback, useEffect, useRef } from "react";
+import { Loader2, Sparkles, AlertCircle, Pencil, Plus, Settings2, PenLine } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
   Select,
@@ -22,6 +22,8 @@ interface AIGeneratePanelProps {
   withTopic?: boolean;
   /** Show a post-length picker that overrides the writing style's word count. */
   withLength?: boolean;
+  /** Selected account: its mapped writing style is picked when the account (or its mapping) changes. */
+  account?: { id: string; writingStyleId?: string } | null;
 }
 
 export const POST_LENGTHS = [
@@ -89,7 +91,7 @@ function enforceWordLimit(html: string, maxWords: number): string {
 
 /** One request for `count` posts with the provider configured in Settings → AI (runs in the backend). */
 async function requestPosts(
-  style: WritingStyle,
+  style: Pick<WritingStyle, "prompt" | "wordCount">,
   count: number,
   topic: string,
   targetWords: number | null,
@@ -127,8 +129,8 @@ async function requestPosts(
 }
 
 /** Splits long requests into parallel batches so no single reply gets cut off. */
-async function callAI(
-  style: WritingStyle,
+export async function callAI(
+  style: Pick<WritingStyle, "prompt" | "wordCount">,
   count: number,
   topic = "",
   targetWords: number | null = null,
@@ -152,6 +154,7 @@ export default function AIGeneratePanel({
   disabled,
   withTopic = false,
   withLength = false,
+  account = null,
 }: AIGeneratePanelProps) {
   const [lengthId, setLengthId] = useState<PostLengthId>(() => {
     const saved = localStorage.getItem("ai-reels-length");
@@ -162,7 +165,7 @@ export default function AIGeneratePanel({
   const { styles, createStyle, updateStyle, deleteStyle } = useWritingStyles();
 
   const { active, activeReady } = useAiSettings();
-  const { openSettings } = useAppNav();
+  const { openSettings, go } = useAppNav();
   const [count, setCount] = useState(() => Number(localStorage.getItem("ai-count") || "5"));
 
   // Selected style — persist by ID; fall back to first style
@@ -173,6 +176,23 @@ export default function AIGeneratePanel({
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // An account mapped to a writing style switches to it when the account is picked (or its mapping changes).
+  // The style can still be changed by hand afterwards.
+  const appliedAccountStyle = useRef<string | null>(null);
+  const accountStyleId = account?.writingStyleId;
+  useEffect(() => {
+    const key = account ? `${account.id}:${accountStyleId ?? ""}` : null;
+    if (key === appliedAccountStyle.current) return;
+    if (!accountStyleId) {
+      appliedAccountStyle.current = key;
+      return;
+    }
+    if (!styles.some((s) => s.id === accountStyleId)) return; // style deleted
+    appliedAccountStyle.current = key;
+    setSelectedStyleId(accountStyleId);
+    localStorage.setItem("ai-skill", accountStyleId);
+  }, [account, accountStyleId, styles]);
 
   // Style modal
   const [styleModalOpen, setStyleModalOpen] = useState(false);
@@ -286,7 +306,25 @@ export default function AIGeneratePanel({
       {/* Writing style + count */}
       <div className="flex items-end gap-3">
       <div className="flex flex-1 flex-col gap-1.5">
-        <label className="text-xs font-medium text-foreground/70">Writing style</label>
+        <div className="flex items-center gap-2">
+          <label className="text-xs font-medium text-foreground/70">Writing style</label>
+          {accountStyleId && accountStyleId === selectedStyle?.id && (
+            <span
+              className="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+              title="Set in Accounts for this account"
+            >
+              Account's style
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => go("writing-styles")}
+            className="ml-auto inline-flex items-center gap-1 text-[10px] text-muted-foreground hover:text-foreground"
+          >
+            <PenLine className="h-3 w-3" />
+            Manage styles
+          </button>
+        </div>
         <div className="flex gap-1.5">
           <Select
             value={selectedStyle?.id ?? ""}

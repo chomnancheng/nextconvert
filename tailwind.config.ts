@@ -59,7 +59,7 @@ const config: Config = {
         lg: "0 12px 32px -8px hsl(var(--shadow-color) / 0.18), 0 4px 8px -4px hsl(var(--shadow-color) / 0.08)",
       },
       borderRadius: {
-        lg: v("radius"),
+        lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
       },

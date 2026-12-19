@@ -1,7 +1,7 @@
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/renderer/components/ui/tabs";
 import AuthBar from "@/renderer/components/AuthBar";
 import DeviceGate from "@/renderer/components/DeviceGate";
-import { Clapperboard, Film, LayoutTemplate, Loader2, Settings2, ShieldAlert, Sparkles, Users } from "lucide-react";
+import { Clapperboard, Film, LayoutTemplate, Loader2, PenLine, Settings2, ShieldAlert, Sparkles, Users } from "lucide-react";
 import AuthScreen from "@/renderer/components/AuthScreen";
 import { authEnabled, neon } from "@/renderer/lib/neon";
 import TitleBar from "@/renderer/components/TitleBar";
@@ -12,6 +12,7 @@ import Accounts from "@/renderer/pages/Accounts";
 import Videos from "@/renderer/pages/Videos";
 import AiReels from "@/renderer/pages/AiReels";
 import Layouts from "@/renderer/pages/Layouts";
+import WritingStyles from "@/renderer/pages/WritingStyles";
 import { useSettings } from "@/renderer/hooks/useSettings";
 import { AppNavContext, type AppNav, type AppPage } from "@/renderer/lib/appNav";
 import { cn } from "@/lib/utils";
@@ -72,6 +73,9 @@ function WorkspaceTabs({ isAdmin }: { isAdmin: boolean }) {
       </TabsContent>
       <TabsContent value="layouts" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
         <Layouts settingsApi={settingsApi} />
+      </TabsContent>
+      <TabsContent value="writing-styles" className="mt-0 flex flex-1 overflow-hidden data-[state=inactive]:hidden">
+        <WritingStyles settingsApi={settingsApi} />
       </TabsContent>
     </>
   );
@@ -167,7 +171,7 @@ export default function Layout() {
         className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
       >
         <Clapperboard className="h-3.5 w-3.5" />
-        Reel Stories
+        Image to Reels
       </TabsTrigger>
       <TabsTrigger
         value="ai-reels"
@@ -181,7 +185,7 @@ export default function Layout() {
         className="h-7 gap-1.5 rounded-md px-3 text-[12px] font-medium data-[state=active]:shadow-xs"
       >
         <Film className="h-3.5 w-3.5" />
-        Videos
+        Video Converter
       </TabsTrigger>
     </TabsList>
   );
@@ -206,6 +210,16 @@ export default function Layout() {
             >
               <LayoutTemplate className="h-4 w-4" />
               <span className="sr-only">Layouts</span>
+            </button>
+            <button
+              type="button"
+              title="Writing styles"
+              aria-pressed={page === "writing-styles"}
+              onClick={() => setPage(page === "writing-styles" ? "reel-stories" : "writing-styles")}
+              className={cn("btn-ghost btn-icon h-7 w-7", page === "writing-styles" && "bg-accent text-foreground")}
+            >
+              <PenLine className="h-4 w-4" />
+              <span className="sr-only">Writing styles</span>
             </button>
             <button
               type="button"

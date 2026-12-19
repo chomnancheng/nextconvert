@@ -1,3 +1,5 @@
+import type { ProfileReelSettings } from "@/renderer/hooks/useSettings";
+
 export interface Template {
   id: string;
   name: string;          // mirrors profileName; kept for backward-compat
@@ -12,6 +14,10 @@ export interface Template {
   video?: VideoProfileSettings;
   /** Layout (LayoutTemplate id) picked automatically on AI Reels / By Paragraph when this account is selected. */
   layoutId?: string;
+  /** Writing style (WritingStyle id) picked automatically in the AI panel when this account is selected. */
+  writingStyleId?: string;
+  /** Settings-sidebar values loaded when this account is selected on Image to Reels / AI Reels. */
+  reelSettings?: ProfileReelSettings;
   createdAt: string;
 }
 

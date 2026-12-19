@@ -2,6 +2,10 @@ import SettingsPanel from "@/renderer/pages/Settings";
 import { ScrollArea } from "@/renderer/components/ui/scroll-area";
 import ParagraphTab from "@/renderer/features/paragraph-tab/ParagraphTab";
 import type { SettingsApi } from "@/renderer/hooks/useSettings";
+import { useState } from "react";
+import type { Template } from "@/renderer/features/paragraph-tab/types";
+import { useAccountSettings } from "@/renderer/hooks/useAccountSettings";
+import { useAppNav } from "@/renderer/lib/appNav";
 
 /**
  * AI Reels: the AI provider from Settings → AI (DeepSeek by default) writes scripts on a topic,
@@ -9,6 +13,9 @@ import type { SettingsApi } from "@/renderer/hooks/useSettings";
  */
 export default function AiReels({ settingsApi }: { settingsApi: SettingsApi }) {
   const s = settingsApi;
+  const { page } = useAppNav();
+  const [account, setAccount] = useState<Template | null>(null);
+  const accountSettings = useAccountSettings(account, settingsApi, page === "ai-reels");
 
   return (
     <div className="flex flex-1 overflow-hidden">
@@ -20,7 +27,7 @@ export default function AiReels({ settingsApi }: { settingsApi: SettingsApi }) {
           </p>
         </div>
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden px-6 pb-6">
-          <ParagraphTab settings={s.settings} variant="ai-reels" />
+          <ParagraphTab settings={s.settings} variant="ai-reels" onAccountChange={setAccount} />
         </div>
       </div>
 
@@ -43,6 +50,7 @@ export default function AiReels({ settingsApi }: { settingsApi: SettingsApi }) {
             onResetDefaults={s.reset}
             encoderOptions={s.encoders}
             hideDuration
+            account={accountSettings}
           />
         </ScrollArea>
       </aside>
